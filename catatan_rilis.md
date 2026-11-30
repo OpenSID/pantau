@@ -14,6 +14,8 @@ Di rilis v2611.0.0 berisi perbaikan yang diminta Komunitas Open Desa.
 6. [#747](https://github.com/OpenSID/pantau/issues/747) fix: perbaiki label dan filter premium pada statistik kabupaten.
 7. [#761](https://github.com/OpenSID/pantau/issues/761) Perbaiki filter wilayah gagal 401 di halaman publik
 8. [#748](https://github.com/OpenSID/pantau/issues/748) Fix: satukan definisi server Online dan Offline di semua laporan.
+9. [#750](https://github.com/OpenSID/pantau/issues/750) Seragamkan sumber data dan validasi peta sebaran publik dan admin.
+  
 
 #### Penyesuaian Teknis
 
