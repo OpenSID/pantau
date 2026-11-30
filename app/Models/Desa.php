@@ -23,6 +23,12 @@ class Desa extends Model
     public const TEMA_PRO = ['Silir', 'Batuah', 'Pusako', 'DeNava', 'Lestari'];
 
     /**
+     * Tema bawaan OpenSID. Satu-satunya sumber daftar untuk kartu, tabel, dan total
+     * di laporan tema bawaan. Tidak boleh beririsan dengan TEMA_PRO.
+     */
+    public const TEMA_BAWAAN = ['Esensi', 'Natra', 'Palanta'];
+
+    /**
      * Definisi "Aktif Bulanan": diakses sejak DATE(now() - interval 29 day),
      * yaitu hari ini + 29 hari sebelumnya = 30 hari kalender.
      */
@@ -986,7 +992,7 @@ class Desa extends Model
 
     public function scopeTema(Builder $query): int
     {
-        return $query->whereIn('tema', ['esensi', 'natra', 'palanta'])->count();
+        return $query->whereIn('tema', self::TEMA_BAWAAN)->count();
     }
 
     public function scopeHostingOnline(Builder $query): Builder
