@@ -15,6 +15,7 @@ Di rilis v2611.0.0 berisi perbaikan yang diminta Komunitas Open Desa.
 7. [#761](https://github.com/OpenSID/pantau/issues/761) Perbaiki filter wilayah gagal 401 di halaman publik
 8. [#748](https://github.com/OpenSID/pantau/issues/748) Fix: satukan definisi server Online dan Offline di semua laporan.
 9. [#750](https://github.com/OpenSID/pantau/issues/750) Seragamkan sumber data dan validasi peta sebaran publik dan admin.
+10. [#751](https://github.com/OpenSID/pantau/issues/751) Tetapkan Lestari sebagai Tema Pro dan samakan total tema bawaan dengan kartunya.
   
 
 #### Penyesuaian Teknis
