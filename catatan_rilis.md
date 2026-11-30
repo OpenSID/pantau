@@ -10,6 +10,7 @@ Di rilis v2611.0.0 berisi perbaikan yang diminta Komunitas Open Desa.
 2. [#743](https://github.com/OpenSID/pantau/issues/743) Perbaikan filter wilayah dasbor publik (kecamatan selalu 0, daftar desa tidak terfilter).
 3. [#744](https://github.com/OpenSID/pantau/issues/744) Perbaikan Klik kartu Desa Aktif di dasbor publik membuka filter 7 hari padahal angka 30 hari.
 4. [#742](https://github.com/OpenSID/pantau/issues/742) Batasi /laporan/desa untuk login, pakai endpoint publik whitelist, dan tanggal Akses Terakhir dari tgl_akses.
+5. [#745](https://github.com/OpenSID/pantau/issues/745) Fix: Menu Desa Aktif memakai definisi "Aktif Bulanan" (30 hari) seperti kartu dashboard admin.
 
 #### Penyesuaian Teknis
 
