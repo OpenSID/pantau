@@ -246,13 +246,16 @@ class LaporanDesaAktifTest extends TestCase
     {
         $suffix = uniqid();
 
+        // tgl_akses_hosting dikosongkan agar factory (acak 1 tahun terakhir) tidak membuat desa 10 hari lalu ikut masuk mingguan.
         $desa3Hari = Desa::factory()->create([
             'nama_desa' => 'DesaMingguan3_' . $suffix,
             'tgl_akses_lokal' => now()->subDays(3),
+            'tgl_akses_hosting' => null,
         ]);
         $desa10Hari = Desa::factory()->create([
             'nama_desa' => 'DesaMingguan10_' . $suffix,
             'tgl_akses_lokal' => now()->subDays(10),
+            'tgl_akses_hosting' => null,
         ]);
 
         $names = $this->namaDesaAktif('akses=4');
