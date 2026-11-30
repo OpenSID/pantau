@@ -470,7 +470,8 @@ class DashboardController extends Controller
             'akses'          => $request->akses,
             'tte'            => $request->tte,
             'versi_lokal'    => $request->versi_lokal,
-            'versi_hosting'  => $request->versi_hosting,
+            'versi_hosting'  => $request->versi_hosting,            
+            'period'         => $request->period,
         ];
 
         if ($request->ajax()) {
