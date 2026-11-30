@@ -230,7 +230,7 @@ class Desa extends Model
                     {$states} {$filterWilayah}
                 ) as desa_offline
                 ", [$start, $end]);
-            }, function ($query) use ($states, $filterWilayah) {
+            }, function ($query) use ($states, $filterWilayah, $sqlOnline, $sqlOffline) {
                 $query->selectRaw("
                 (
                     select count(id)
