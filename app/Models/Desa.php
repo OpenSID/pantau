@@ -22,6 +22,15 @@ class Desa extends Model
 
     public const TEMA_PRO = ['Silir', 'Batuah', 'Pusako', 'DeNava', 'Lestari'];
 
+    /**
+     * Definisi "Aktif Bulanan": diakses sejak DATE(now() - interval 29 day),
+     * yaitu hari ini + 29 hari sebelumnya = 30 hari kalender.
+     */
+    public const HARI_AKTIF_BULANAN = 29;
+
+    /** Definisi "Aktif Mingguan": diakses dalam 7 hari terakhir. */
+    public const HARI_AKTIF_MINGGUAN = 7;
+
     /** {@inheritdoc} */
     protected $table = 'desa';
 
@@ -185,7 +194,7 @@ class Desa extends Model
             ->selectRaw("(select count(distinct x.kode_kabupaten) from desa as x where {$sqlOffline} {$states} {$filterWilayah}) kabupaten_offline")
             ->selectRaw("(select count(distinct x.kode_kabupaten) from desa as x where {$sqlOnline} {$states} {$filterWilayah}) kabupaten_online")
             ->selectRaw("(select count(id) from desa as x where x.jenis = 2 {$states} {$filterWilayah}) bukan_desa")
-            ->selectRaw("(select count(id) from desa as x where greatest(coalesce(x.tgl_akses_lokal, '1970-01-01 00:00:00'), coalesce(x.tgl_akses_hosting, '1970-01-01 00:00:00')) >= now() - interval 4 month and greatest(coalesce(x.tgl_akses_lokal, '1970-01-01 00:00:00'), coalesce(x.tgl_akses_hosting, '1970-01-01 00:00:00')) < DATE(now() - interval 29 day) {$states} {$filterWilayah}) tidak_aktif")
+            ->selectRaw("(select count(id) from desa as x where greatest(coalesce(x.tgl_akses_lokal, '1970-01-01 00:00:00'), coalesce(x.tgl_akses_hosting, '1970-01-01 00:00:00')) >= now() - interval 4 month and greatest(coalesce(x.tgl_akses_lokal, '1970-01-01 00:00:00'), coalesce(x.tgl_akses_hosting, '1970-01-01 00:00:00')) < DATE(now() - interval ".self::HARI_AKTIF_BULANAN." day) {$states} {$filterWilayah}) tidak_aktif")
             ->when(self::parsePeriode($request->period), function ($query, $range) use ($states, $filterWilayah) {
                 [$start, $end] = $range;
                 $query->selectRaw("
@@ -229,7 +238,7 @@ class Desa extends Model
                     where greatest(
                         coalesce(x.tgl_akses_lokal, '1970-01-01 00:00:00'),
                         coalesce(x.tgl_akses_hosting, '1970-01-01 00:00:00')
-                    ) >= DATE(now() - interval 29 day)
+                    ) >= DATE(now() - interval ".self::HARI_AKTIF_BULANAN." day)
                     {$states} {$filterWilayah}
                 ) as aktif
                 ")
@@ -241,7 +250,7 @@ class Desa extends Model
                     and greatest(
                         coalesce(x.tgl_akses_lokal, '1970-01-01 00:00:00'),
                         coalesce(x.tgl_akses_hosting, '1970-01-01 00:00:00')
-                    ) >= DATE(now() - interval 29 day)
+                    ) >= DATE(now() - interval ".self::HARI_AKTIF_BULANAN." day)
                     {$states} {$filterWilayah}
                 ) as desa_online
                 ")
@@ -404,6 +413,22 @@ class Desa extends Model
     }
 
     /**
+     * Scope desa "Aktif Bulanan": diakses (lokal/hosting) dalam 30 hari kalender terakhir.
+     * Definisi ini sama dengan kartu "Desa Aktif" di dashboard admin (scopeJumlahDesa).
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder  $query
+     * @return \Illuminate\Database\Eloquent\Builder
+     */
+    public function scopeAktifBulanan($query)
+    {
+        $table = $this->getTable();
+
+        return $query->whereRaw(
+            "greatest(coalesce({$table}.tgl_akses_lokal, 0), coalesce({$table}.tgl_akses_hosting, 0)) >= DATE(now() - interval ".self::HARI_AKTIF_BULANAN.' day)'
+        );
+    }
+
+    /**
      * Scope a query review desa.
      *
      * @param  \Illuminate\Database\Eloquent\Builder  $query
@@ -414,7 +439,8 @@ class Desa extends Model
         return $query
             ->select(['*'])
             ->selectRaw("date_format(greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)),'%Y-%m-%d') as tgl_akses")
-            ->whereRaw('greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) < now() - interval 7 day')
+            // Pelengkap scopeAktifBulanan(): desa yang tidak diakses dalam 30 hari kalender terakhir.
+            ->whereRaw('greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) < DATE(now() - interval '.self::HARI_AKTIF_BULANAN.' day)')
             ->when(isset($fillters['akses']) && $fillters['akses'] !== '' && $fillters['akses'] != 0, function ($query) use ($fillters) {
                 switch ((string) $fillters['akses']) {
                     case '1':
@@ -433,7 +459,7 @@ class Desa extends Model
                         $query->whereRaw(self::sqlOffline().' and coalesce(tgl_akses_lokal, 0) >= now() - interval 7 day');
                         break;
                     case '6':
-                        $query->whereRaw('greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) >= DATE(now() - interval 29 day)');
+                        $query->whereRaw('greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) >= DATE(now() - interval '.self::HARI_AKTIF_BULANAN.' day)');
                         break;
                     case '7':
                         $query->whereRaw('greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) >= now() - interval 3 month');
@@ -699,7 +725,7 @@ class Desa extends Model
                 $query->whereRaw('greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) >= now() - interval 2 month');
             })
             ->when($fillters['akses'] == 3, function ($query) {
-                $query->whereRaw("greatest(coalesce(tgl_akses_lokal, '1970-01-01 00:00:00'), coalesce(tgl_akses_hosting, '1970-01-01 00:00:00')) >= now() - interval 4 month and greatest(coalesce(tgl_akses_lokal, '1970-01-01 00:00:00'), coalesce(tgl_akses_hosting, '1970-01-01 00:00:00')) < DATE(now() - interval 29 day)");
+                $query->whereRaw("greatest(coalesce(tgl_akses_lokal, '1970-01-01 00:00:00'), coalesce(tgl_akses_hosting, '1970-01-01 00:00:00')) >= now() - interval 4 month and greatest(coalesce(tgl_akses_lokal, '1970-01-01 00:00:00'), coalesce(tgl_akses_hosting, '1970-01-01 00:00:00')) < DATE(now() - interval ".self::HARI_AKTIF_BULANAN." day)");
             })
             ->when($fillters['akses'] == 4, function ($query) {
                 $query->whereRaw('greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) >= now() - interval 7 day');
@@ -708,7 +734,7 @@ class Desa extends Model
                 $query->whereRaw(self::sqlOffline().' and coalesce(tgl_akses_lokal, 0) >= now() - interval 7 day');
             })
             ->when($fillters['akses'] == 6, function ($query) {
-                $query->whereRaw('greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) >= DATE(now() - interval 29 day)');
+                $query->whereRaw('greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) >= DATE(now() - interval '.self::HARI_AKTIF_BULANAN.' day)');
             })
             ->when($fillters['akses'] == 7, function ($query) {
                 $query->whereRaw('greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) >= now() - interval 3 month');
