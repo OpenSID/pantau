@@ -7,6 +7,8 @@ Di rilis v2611.0.0 berisi perbaikan yang diminta Komunitas Open Desa.
 #### Perbaikan Bug
 
 1. [#729](https://github.com/OpenSID/pantau/issues/729) Perbaikan informasi rilis OpenSID umum tidak sesuai aktual.
+2. [#743](https://github.com/OpenSID/pantau/issues/743) Perbaikan filter wilayah dasbor publik (kecamatan selalu 0, daftar desa tidak terfilter).
 
 #### Penyesuaian Teknis
 
+1. [#734](https://github.com/OpenSID/pantau/issues/734) Too many connections di MySQL production akibat endpoint track desa.
