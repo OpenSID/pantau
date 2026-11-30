@@ -7,6 +7,12 @@ Di rilis v2612.0.0 berisi perbaikan yang diminta Komunitas Open Desa.
 #### Perbaikan Bug
 
 1. [#729](https://github.com/OpenSID/pantau/issues/729) Perbaikan informasi rilis OpenSID umum tidak sesuai aktual.
+2. [#743](https://github.com/OpenSID/pantau/issues/743) Perbaikan filter wilayah dasbor publik (kecamatan selalu 0, daftar desa tidak terfilter).
+3. [#744](https://github.com/OpenSID/pantau/issues/744) Perbaikan Klik kartu Desa Aktif di dasbor publik membuka filter 7 hari padahal angka 30 hari.
+4. [#742](https://github.com/OpenSID/pantau/issues/742) Batasi /laporan/desa untuk login, pakai endpoint publik whitelist, dan tanggal Akses Terakhir dari tgl_akses.
+5. [#745](https://github.com/OpenSID/pantau/issues/745) Fix: Menu Desa Aktif memakai definisi "Aktif Bulanan" (30 hari) seperti kartu dashboard admin.
+6. [#747](https://github.com/OpenSID/pantau/issues/747) fix: perbaiki label dan filter premium pada statistik kabupaten.
+7. [#748](https://github.com/OpenSID/pantau/issues/748) Fix: satukan definisi server Online dan Offline di semua laporan.
 
 #### Penyesuaian Teknis
 
