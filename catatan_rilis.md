@@ -12,7 +12,8 @@ Di rilis v2611.0.0 berisi perbaikan yang diminta Komunitas Open Desa.
 4. [#742](https://github.com/OpenSID/pantau/issues/742) Batasi /laporan/desa untuk login, pakai endpoint publik whitelist, dan tanggal Akses Terakhir dari tgl_akses.
 5. [#745](https://github.com/OpenSID/pantau/issues/745) Fix: Menu Desa Aktif memakai definisi "Aktif Bulanan" (30 hari) seperti kartu dashboard admin.
 6. [#747](https://github.com/OpenSID/pantau/issues/747) fix: perbaiki label dan filter premium pada statistik kabupaten.
-7. [#748](https://github.com/OpenSID/pantau/issues/748) Fix: satukan definisi server Online dan Offline di semua laporan.
+7. [#761](https://github.com/OpenSID/pantau/issues/761) Perbaiki filter wilayah gagal 401 di halaman publik
+8. [#748](https://github.com/OpenSID/pantau/issues/748) Fix: satukan definisi server Online dan Offline di semua laporan.
 
 #### Penyesuaian Teknis
 
