@@ -5,8 +5,14 @@ namespace App\Models;
 use App\Models\Traits\HasRegionAccess;
 use App\Traits\FilterWilayahTrait;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Database\Query\Expression;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -15,6 +21,21 @@ class Desa extends Model
     use HasFactory, HasRegionAccess, FilterWilayahTrait;
 
     public const TEMA_PRO = ['Silir', 'Batuah', 'Pusako', 'DeNava', 'Lestari'];
+
+    /**
+     * Tema bawaan OpenSID. Satu-satunya sumber daftar untuk kartu, tabel, dan total
+     * di laporan tema bawaan. Tidak boleh beririsan dengan TEMA_PRO.
+     */
+    public const TEMA_BAWAAN = ['Esensi', 'Natra', 'Palanta'];
+
+    /**
+     * Definisi "Aktif Bulanan": diakses sejak DATE(now() - interval 29 day),
+     * yaitu hari ini + 29 hari sebelumnya = 30 hari kalender.
+     */
+    public const HARI_AKTIF_BULANAN = 29;
+
+    /** Definisi "Aktif Mingguan": diakses dalam 7 hari terakhir. */
+    public const HARI_AKTIF_MINGGUAN = 7;
 
     /** {@inheritdoc} */
     protected $table = 'desa';
@@ -44,7 +65,7 @@ class Desa extends Model
      *
      * @return \Illuminate\Database\Eloquent\Relations\HasMany
      */
-    public function akses()
+    public function akses(): HasMany
     {
         return $this->hasMany(Akses::class);
     }
@@ -54,7 +75,7 @@ class Desa extends Model
      *
      * @return \Illuminate\Database\Eloquent\Relations\HasMany
      */
-    public function domainHistories()
+    public function domainHistories(): HasMany
     {
         return $this->hasMany(DomainHistory::class);
     }
@@ -64,7 +85,7 @@ class Desa extends Model
      *
      * @return string|null
      */
-    public function currentDomain()
+    public function currentDomain(): ?string
     {
         return $this->domain;
     }
@@ -74,9 +95,59 @@ class Desa extends Model
      *
      * @return \Illuminate\Database\Eloquent\Relations\BelongsToMany
      */
-    public function notifikasi()
+    public function notifikasi(): BelongsToMany
     {
         return $this->belongsToMany(Notifikasi::class, 'notifikasi_desa', 'id_desa', 'id_notifikasi');
+    }
+
+    /**
+     * Ubah string periode daterangepicker "Y-m-d - Y-m-d" menjadi rentang datetime.
+     *
+     * Dipakai bersama oleh kartu desa aktif (scopeJumlahDesa) dan filter tabel
+     * (scopeFillter) agar keduanya memakai satu definisi rentang yang sama.
+     *
+     * @return array{0: string, 1: string}|null [awal 00:00:00, akhir 23:59:59] atau null jika tidak valid
+     */
+    public static function parsePeriode($period): ?array
+    {
+        if (! is_string($period) || $period === '') {
+            return null;
+        }
+
+        $dates = explode(' - ', $period);
+        if (count($dates) !== 2) {
+            return null;
+        }
+
+        $parsed = [];
+        foreach ($dates as $date) {
+            $date = trim($date);
+            if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+                return null;
+            }
+
+            try {
+                $carbon = Carbon::createFromFormat('!Y-m-d', $date);
+            } catch (\Throwable $e) {
+                return null;
+            }
+
+            // Tolak tanggal yang "meluap" seperti 2025-13-01 atau 2025-02-30
+            if (! $carbon || $carbon->format('Y-m-d') !== $date) {
+                return null;
+            }
+
+            $parsed[] = $carbon;
+        }
+
+        if ($parsed[0]->gt($parsed[1])) {
+            return null;
+        }
+
+        return [
+            $parsed[0]->format('Y-m-d').' 00:00:00',
+            $parsed[1]->format('Y-m-d').' 23:59:59',
+        ];
     }
 
     /**
@@ -85,10 +156,12 @@ class Desa extends Model
      * @param  \Illuminate\Database\Eloquent\Builder  $query
      * @return \Illuminate\Database\Eloquent\Builder
      */
-    public function scopeJumlahDesa($query)
+    public function scopeJumlahDesa(Builder $query): Builder
     {
         $states = '';
         $version = lastrelease_opensid();
+        $sqlOnline = self::sqlOnline('x.');
+        $sqlOffline = self::sqlOffline('x.');
 
         $user = auth()->user();
 
@@ -124,50 +197,12 @@ class Desa extends Model
             ->selectRaw('count(id) as desa_total')
             ->selectRaw('count(distinct kode_kabupaten) as kabupaten_total')
             ->selectRaw("(select count(distinct x.kode_kabupaten) from desa as x where (x.versi_hosting like '{$version}-premium%' or x.versi_lokal like '{$version}-premium%') {$states} {$filterWilayah}) as kabupaten_premium")
-            ->selectRaw("(select count(distinct x.kode_kabupaten) from desa as x where x.versi_lokal <> '' {$states} {$filterWilayah}) kabupaten_offline")
-            ->selectRaw("(select count(distinct x.kode_kabupaten) from desa as x where x.versi_hosting <> '' {$states} {$filterWilayah}) kabupaten_online")
+            ->selectRaw("(select count(distinct x.kode_kabupaten) from desa as x where {$sqlOffline} {$states} {$filterWilayah}) kabupaten_offline")
+            ->selectRaw("(select count(distinct x.kode_kabupaten) from desa as x where {$sqlOnline} {$states} {$filterWilayah}) kabupaten_online")
             ->selectRaw("(select count(id) from desa as x where x.jenis = 2 {$states} {$filterWilayah}) bukan_desa")
-            ->selectRaw("(select count(id) from desa as x where greatest(coalesce(x.tgl_akses_lokal, '1970-01-01 00:00:00'), coalesce(x.tgl_akses_hosting, '1970-01-01 00:00:00')) >= now() - interval 4 month and greatest(coalesce(x.tgl_akses_lokal, '1970-01-01 00:00:00'), coalesce(x.tgl_akses_hosting, '1970-01-01 00:00:00')) < DATE(now() - interval 29 day) {$states} {$filterWilayah}) tidak_aktif")
-            ->when($request->period, function ($query) use ($request, $states, $filterWilayah) {
-                $dates = explode(' - ', $request->period);
-                if (count($dates) === 2) {
-                    $start = $dates[0].' 00:00:00';
-                    $end = $dates[1].' 23:59:59';
-                    $query->selectRaw("
-                    (
-                        select count(id)
-                        from desa as x
-                        where greatest(
-                            coalesce(x.tgl_akses_lokal, '1970-01-01 00:00:00'),
-                            coalesce(x.tgl_akses_hosting, '1970-01-01 00:00:00')
-                        ) between ? and ?
-                        {$states} {$filterWilayah}
-                    ) as aktif
-                    ", [$start, $end])
-                    ->selectRaw("
-                    (
-                        select count(id)
-                        from desa as x
-                        where x.versi_hosting <> ''
-                        and greatest(
-                            coalesce(x.tgl_akses_lokal, '1970-01-01 00:00:00'),
-                            coalesce(x.tgl_akses_hosting, '1970-01-01 00:00:00')
-                        ) between ? and ?
-                        {$states} {$filterWilayah}
-                    ) as desa_online
-                    ", [$start, $end])
-                    ->selectRaw("
-                    (
-                        select count(id)
-                        from desa as x
-                        where x.versi_lokal <> ''
-                        and x.versi_hosting is null
-                        and coalesce(x.tgl_akses_lokal, '1970-01-01 00:00:00') between ? and ?
-                        {$states} {$filterWilayah}
-                    ) as desa_offline
-                    ", [$start, $end]);
-                }
-            }, function ($query) use ($states, $filterWilayah) {
+            ->selectRaw("(select count(id) from desa as x where greatest(coalesce(x.tgl_akses_lokal, '1970-01-01 00:00:00'), coalesce(x.tgl_akses_hosting, '1970-01-01 00:00:00')) >= now() - interval 4 month and greatest(coalesce(x.tgl_akses_lokal, '1970-01-01 00:00:00'), coalesce(x.tgl_akses_hosting, '1970-01-01 00:00:00')) < DATE(now() - interval ".self::HARI_AKTIF_BULANAN." day) {$states} {$filterWilayah}) tidak_aktif")
+            ->when(self::parsePeriode($request->period), function ($query, $range) use ($states, $filterWilayah) {
+                [$start, $end] = $range;
                 $query->selectRaw("
                 (
                     select count(id)
@@ -175,10 +210,10 @@ class Desa extends Model
                     where greatest(
                         coalesce(x.tgl_akses_lokal, '1970-01-01 00:00:00'),
                         coalesce(x.tgl_akses_hosting, '1970-01-01 00:00:00')
-                    ) >= DATE(now() - interval 29 day)
+                    ) between ? and ?
                     {$states} {$filterWilayah}
                 ) as aktif
-                ")
+                ", [$start, $end])
                 ->selectRaw("
                 (
                     select count(id)
@@ -187,7 +222,41 @@ class Desa extends Model
                     and greatest(
                         coalesce(x.tgl_akses_lokal, '1970-01-01 00:00:00'),
                         coalesce(x.tgl_akses_hosting, '1970-01-01 00:00:00')
-                    ) >= DATE(now() - interval 29 day)
+                    ) between ? and ?
+                    {$states} {$filterWilayah}
+                ) as desa_online
+                ", [$start, $end])
+                ->selectRaw("
+                (
+                    select count(id)
+                    from desa as x
+                    where x.versi_lokal <> ''
+                    and x.versi_hosting is null
+                    and coalesce(x.tgl_akses_lokal, '1970-01-01 00:00:00') between ? and ?
+                    {$states} {$filterWilayah}
+                ) as desa_offline
+                ", [$start, $end]);
+            }, function ($query) use ($states, $filterWilayah, $sqlOnline, $sqlOffline) {
+                $query->selectRaw("
+                (
+                    select count(id)
+                    from desa as x
+                    where greatest(
+                        coalesce(x.tgl_akses_lokal, '1970-01-01 00:00:00'),
+                        coalesce(x.tgl_akses_hosting, '1970-01-01 00:00:00')
+                    ) >= DATE(now() - interval ".self::HARI_AKTIF_BULANAN." day)
+                    {$states} {$filterWilayah}
+                ) as aktif
+                ")
+                ->selectRaw("
+                (
+                    select count(id)
+                    from desa as x
+                    where {$sqlOnline}
+                    and greatest(
+                        coalesce(x.tgl_akses_lokal, '1970-01-01 00:00:00'),
+                        coalesce(x.tgl_akses_hosting, '1970-01-01 00:00:00')
+                    ) >= DATE(now() - interval ".self::HARI_AKTIF_BULANAN." day)
                     {$states} {$filterWilayah}
                 ) as desa_online
                 ")
@@ -195,8 +264,7 @@ class Desa extends Model
                 (
                     select count(id)
                     from desa as x
-                    where x.versi_lokal <> ''
-                    and x.versi_hosting is null
+                    where {$sqlOffline}
                     and coalesce(x.tgl_akses_lokal, '1970-01-01 00:00:00') >= DATE(now() - interval 29 day)
                     {$states} {$filterWilayah}
                 ) as desa_offline
@@ -213,7 +281,7 @@ class Desa extends Model
      * @param  \Illuminate\Database\Eloquent\Builder  $query
      * @return \Illuminate\Database\Eloquent\Builder
      */
-    public function scopeDesaBaru($query, array $fillters = [])
+    public function scopeDesaBaru(Builder $query, array $fillters = []): Builder
     {
         return $query
             ->select(['*'])
@@ -261,7 +329,7 @@ class Desa extends Model
             });
     }
 
-    public function scopeSemuaDesa($query)
+    public function scopeSemuaDesa(Builder $query): Builder
     {
         return $query
             ->select(['*'])
@@ -284,7 +352,7 @@ class Desa extends Model
      * @param  \Illuminate\Database\Eloquent\Builder  $query
      * @return \Illuminate\Database\Eloquent\Builder
      */
-    public function scopeSemuaDesaPublik($query)
+    public function scopeSemuaDesaPublik(Builder $query): Builder
     {
         return $query
             ->select([
@@ -315,7 +383,7 @@ class Desa extends Model
      * @param  \Illuminate\Database\Eloquent\Builder  $query
      * @return \Illuminate\Database\Eloquent\Builder
      */
-    public function scopeSemuaDesaAuth($query)
+    public function scopeSemuaDesaAuth(Builder $query): Builder
     {
         return $query
             ->select([
@@ -344,10 +412,26 @@ class Desa extends Model
             });
     }
 
-    public function scopeDesaValid($query)
+    public function scopeDesaValid(Builder $query): Builder
     {
         return $query->whereRaw('1 = 1');
         //return $query->whereRaw("(CASE WHEN ((url_hosting = '' || url_hosting IS NULL) && (url_lokal Like 'localhost%' || url_lokal Like '10.%' || url_lokal Like '127.%' || url_lokal Like '192.168.%' || url_lokal Like '169.254.%' || url_lokal REGEXP '(^172\.1[6-9]\.)|(^172\.2[0-9]\.)|(^172\.3[0-1]\.)')) THEN 0 ELSE 1 END) = 1"); // 0 = i local;
+    }
+
+    /**
+     * Scope desa "Aktif Bulanan": diakses (lokal/hosting) dalam 30 hari kalender terakhir.
+     * Definisi ini sama dengan kartu "Desa Aktif" di dashboard admin (scopeJumlahDesa).
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder  $query
+     * @return \Illuminate\Database\Eloquent\Builder
+     */
+    public function scopeAktifBulanan($query)
+    {
+        $table = $this->getTable();
+
+        return $query->whereRaw(
+            "greatest(coalesce({$table}.tgl_akses_lokal, 0), coalesce({$table}.tgl_akses_hosting, 0)) >= DATE(now() - interval ".self::HARI_AKTIF_BULANAN.' day)'
+        );
     }
 
     /**
@@ -356,12 +440,13 @@ class Desa extends Model
      * @param  \Illuminate\Database\Eloquent\Builder  $query
      * @return \Illuminate\Database\Eloquent\Builder
      */
-    public function scopeReviewDesa($query, array $fillters = [])
+    public function scopeReviewDesa(Builder $query, array $fillters = []): Builder
     {
         return $query
             ->select(['*'])
             ->selectRaw("date_format(greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)),'%Y-%m-%d') as tgl_akses")
-            ->whereRaw('greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) < now() - interval 7 day')
+            // Pelengkap scopeAktifBulanan(): desa yang tidak diakses dalam 30 hari kalender terakhir.
+            ->whereRaw('greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) < DATE(now() - interval '.self::HARI_AKTIF_BULANAN.' day)')
             ->when(isset($fillters['akses']) && $fillters['akses'] !== '' && $fillters['akses'] != 0, function ($query) use ($fillters) {
                 switch ((string) $fillters['akses']) {
                     case '1':
@@ -377,10 +462,10 @@ class Desa extends Model
                         $query->whereRaw('greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) >= now() - interval 7 day');
                         break;
                     case '5':
-                        $query->whereRaw("versi_lokal <> '' and versi_hosting is null and coalesce(tgl_akses_lokal, 0) >= now() - interval 7 day");
+                        $query->whereRaw(self::sqlOffline().' and coalesce(tgl_akses_lokal, 0) >= now() - interval 7 day');
                         break;
                     case '6':
-                        $query->whereRaw('greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) >= DATE(now() - interval 29 day)');
+                        $query->whereRaw('greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) >= DATE(now() - interval '.self::HARI_AKTIF_BULANAN.' day)');
                         break;
                     case '7':
                         $query->whereRaw('greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) >= now() - interval 3 month');
@@ -404,7 +489,7 @@ class Desa extends Model
      * @param  \Illuminate\Database\Eloquent\Builder  $query
      * @return \Illuminate\Database\Eloquent\Builder
      */
-    public function scopeKabupatenKosong($query)
+    public function scopeKabupatenKosong(Builder $query): array
     {
         $user = auth()->user();
 
@@ -430,16 +515,19 @@ class Desa extends Model
      * @param  \Illuminate\Database\Eloquent\Builder  $query
      * @return \Illuminate\Database\Eloquent\Builder
      */
-    public function scopeKabupatenOpenSID($query, $fillters = [])
+    public function scopeKabupatenOpenSID(Builder $query, array $fillters = []): Builder
     {
+        // Versi premium hanya dibutuhkan untuk filter status 3, di-resolve sekali di luar subquery
+        $versiPremium = ($fillters['status'] ?? null) == 3 ? lastrelease_opensid() : null;
+
         return $query
             ->selectRaw('sub.kode_kabupaten')
             ->selectRaw('sub.nama_kabupaten')
             ->selectRaw('sub.kode_provinsi')
             ->selectRaw('sub.nama_provinsi')
-            ->selectRaw("count(case when versi_lokal <> '' and versi_hosting is null then 1 else null end) as 'offline'")
-            ->selectRaw("count(case when versi_hosting <> '' and versi_lokal is null then 1 else null end) as 'online'")
-            ->fromSub(function ($query) use ($fillters) {
+            ->selectRaw("count(case when ".self::sqlOffline()." then 1 else null end) as 'offline'")
+            ->selectRaw("count(case when ".self::sqlOnline()." then 1 else null end) as 'online'")
+            ->fromSub(function ($query) use ($fillters, $versiPremium) {
                 $query
                     ->select(
                         'd.versi_lokal',
@@ -453,16 +541,18 @@ class Desa extends Model
                     ->leftJoin('desa as d', 'desa.kode_desa', 'd.kode_desa')
                     ->whereRaw("desa.kode_kabupaten <> ''")
                     // filter
+                    // $query di dalam fromSub adalah Query\Builder, jadi memakai helper statis, bukan scope model
                     ->when($fillters['status'] == 1, function ($query) {
-                        $query->hostingOnline();
+                        self::whereHostingOnline($query, 'desa');
                     })
                     ->when($fillters['status'] == 2, function ($query) {
-                        $query->hostingOffline();
+                        self::whereHostingOffline($query, 'desa');
                     })
-                    ->when($fillters['status'] == 3, function ($query) {
-                        $version = lastrelease_opensid();
-                        $query->where('d.versi_hosting', 'like', "{$version}-premium%")
-                            ->orWhere('d.versi_lokal', 'like', "{$version}-premium%");
+                    ->when($fillters['status'] == 3, function ($query) use ($versiPremium) {
+                        $query->where(function ($q) use ($versiPremium) {
+                            $q->where('d.versi_hosting', 'like', "{$versiPremium}-premium%")
+                                ->orWhere('d.versi_lokal', 'like', "{$versiPremium}-premium%");
+                        });
                     });
             }, 'sub')
             ->when(session('provinsi'), function ($query, $provinsi) {
@@ -477,37 +567,28 @@ class Desa extends Model
      * @param  \Illuminate\Database\Eloquent\Builder  $query
      * @return \Illuminate\Database\Eloquent\Builder
      */
-    public function scopeVersiOpenSID($query, $fillters = [])
+    public function scopeVersiOpenSID(Builder $query, array $fillters = []): Builder
     {
         return $query->fromSub(function ($query) use ($fillters) {
             $query->selectRaw("versi, sum( CASE WHEN jenis = 'offline' THEN 1 ELSE 0 END ) AS offline, sum( CASE WHEN jenis = 'online' THEN 1 ELSE 0 END ) AS online")
                 ->fromSub(function ($query) use ($fillters) {
+                    // Satu baris per desa (tanpa UNION ALL agar desa dengan dua versi tidak dihitung ganda):
+                    // versi hosting jika online, selain itu versi lokal.
+                    $tglAkses = 'CASE WHEN '.self::sqlOnline().' THEN tgl_akses_hosting ELSE tgl_akses_lokal END';
+
                     $query
-                        ->selectRaw("versi_lokal AS versi, 'offline' AS jenis ")
+                        ->selectRaw('CASE WHEN '.self::sqlOnline().' THEN versi_hosting ELSE versi_lokal END AS versi')
+                        ->selectRaw("CASE WHEN ".self::sqlOnline()." THEN 'online' ELSE 'offline' END AS jenis")
                         ->filterWilayah(request())
-                        ->where('versi_lokal', '<>', '')
+                        ->whereRaw(self::sqlOnline().' OR '.self::sqlOffline())
                         ->when(session('provinsi'), function ($query, $provinsi) {
                             $query->where('kode_provinsi', $provinsi->kode_prov);
                         })
-                        ->when($fillters['aktif'] == '1', function ($query) {
-                            $query->whereRaw('coalesce(tgl_akses_lokal, 0) >= now() - interval 7 day');
+                        ->when($fillters['aktif'] == '1', function ($query) use ($tglAkses) {
+                            $query->whereRaw("coalesce({$tglAkses}, 0) >= now() - interval 7 day");
                         })
-                        ->when($fillters['aktif'] == '0', function ($query) {
-                            $query->whereRaw('coalesce(tgl_akses_lokal, 0) <= now() - interval 7 day');
-                        })
-                        ->unionAll(function ($query) use ($fillters) {
-                            $query->selectRaw("versi_hosting AS versi, 'online' AS jenis ")
-                                ->where('versi_hosting', '<>', '')
-                                ->when(session('provinsi'), function ($query, $provinsi) {
-                                    $query->where('kode_provinsi', $provinsi->kode_prov);
-                                })
-                                ->when($fillters['aktif'] == '1', function ($query) {
-                                    $query->whereRaw('coalesce(tgl_akses_hosting, 0) >= now() - interval 7 day');
-                                })
-                                ->when($fillters['aktif'] == '0', function ($query) {
-                                    $query->whereRaw('coalesce(tgl_akses_hosting, 0) <= now() - interval 7 day');
-                                })->filterWilayah(request())
-                                ->from('desa');
+                        ->when($fillters['aktif'] == '0', function ($query) use ($tglAkses) {
+                            $query->whereRaw("coalesce({$tglAkses}, 0) <= now() - interval 7 day");
                         })
                         ->from('desa');
                 }, 't')->groupBy(['versi']);
@@ -520,57 +601,76 @@ class Desa extends Model
      * @param mixed $value
      * @return void
      */
-    public function setOpensidValidAttribute($value)
+    public function setOpensidValidAttribute(mixed $value): void
     {
         if (version_compare($value, '20.12', '>=')) {
             $this->attributes['opensid_valid'] = true;
         }
     }
 
-    public static function hapusNonaktifTidakTerdaftar()
+    public static function hapusNonaktifTidakTerdaftar(): Expression
     {
         return DB::raw('DELETE FROM desa WHERE GREATEST(COALESCE(tgl_akses_lokal,0), COALESCE(tgl_akses_hosting,0)) < NOW()-INTERVAL 1 MONTH');
     }
 
     /**
-     * Scope a query desa map.
+     * Scope bersama untuk semua peta desa: hanya koordinat yang valid.
+     *
+     * - lat/lng terisi dan berupa bilangan
+     * - berada dalam batas wilayah Indonesia (lat -10 s/d 6, lng 95 s/d 142)
+     * - bukan desa contoh (berdasarkan kode desa atau pasangan koordinat bawaan)
      *
      * @param  \Illuminate\Database\Eloquent\Builder  $query
      * @return \Illuminate\Database\Eloquent\Builder
      */
-    public function scopePeta($query)
+    public function scopeKoordinatValid(Builder $query): Builder
+    {
+        $contoh = config('tracksid.desa_contoh');
+
+        return $query
+            ->whereNotNull('lat')
+            ->whereNotNull('lng')
+            ->whereRaw("CONCAT('', lat * 1) = lat") // tdk ikut sertakan data bukan bilangan
+            ->whereRaw("CONCAT('', lng * 1) = lng") // tdk ikut sertakan data bukan bilangan
+            ->whereRaw('lat BETWEEN -10 AND 6')
+            ->whereRaw('lng BETWEEN 95 AND 142')
+            ->where(function ($query) use ($contoh) {
+                $query->whereNull('kode_desa')->orWhere('kode_desa', '!=', $contoh['kode_desa']);
+            })
+            ->whereNot(function ($query) use ($contoh) {
+                $query->where('lat', $contoh['lat'])->where('lng', $contoh['lng']);
+            });
+    }
+
+    /**
+     * Scope a query desa map: desa aktif dalam 60 hari terakhir.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder  $query
+     * @return \Illuminate\Database\Eloquent\Builder
+     */
+    public function scopePeta(Builder $query): Builder
     {
         return $query
+            ->koordinatValid()
             ->when(session('provinsi'), function ($query, $provinsi) {
                 $query->where('kode_provinsi', $provinsi->kode_prov);
             })
-            ->whereRaw("CONCAT('',lat * 1) = lat") // tdk ikut sertakan data bukan bilangan
-            ->whereRaw("CONCAT('',lng * 1) = lng") // tdk ikut sertakan data bukan bilangan
-            ->whereRaw('lat BETWEEN -10 AND 6')
-            ->whereRaw('lng BETWEEN 95 AND 142')
             ->whereRaw('GREATEST(tgl_akses_lokal, tgl_akses_hosting) >= NOW()-INTERVAL 60 DAY') //sejak dua bulan yang lalu
-            ->where(function ($query) {
-                $query
-                    ->where('lat', '!=', config('tracksid.desa_contoh.lat'))
-                    ->where('lng', '!=', config('tracksid.desa_contoh.lng'));
-            })
             ->orderBy('kode_desa', 'ASC');
     }
 
-    public function scopePetaSemua($query)
+    /**
+     * Scope a query desa map tanpa batasan tanggal akses.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder  $query
+     * @return \Illuminate\Database\Eloquent\Builder
+     */
+    public function scopePetaSemua(Builder $query): Builder
     {
         return $query
+            ->koordinatValid()
             ->when(session('provinsi'), function ($query, $provinsi) {
                 $query->where('kode_provinsi', $provinsi->kode_prov);
-            })
-            ->whereRaw("CONCAT('',lat * 1) = lat") // tdk ikut sertakan data bukan bilangan
-            ->whereRaw("CONCAT('',lng * 1) = lng") // tdk ikut sertakan data bukan bilangan
-            ->whereRaw('lat BETWEEN -10 AND 6')
-            ->whereRaw('lng BETWEEN 95 AND 142')
-            ->where(function ($query) {
-                $query
-                    ->where('lat', '!=', config('tracksid.desa_contoh.lat'))
-                    ->where('lng', '!=', config('tracksid.desa_contoh.lng'));
             })
             ->orderBy('kode_desa', 'ASC');
     }
@@ -581,7 +681,7 @@ class Desa extends Model
      * @param  \Illuminate\Database\Eloquent\Builder  $query
      * @return \Illuminate\Database\Eloquent\Builder
      */
-    public function scopeLaporan($query)
+    public function scopeLaporan(Builder $query): Builder
     {
         return $query
             // ->select(['*'])
@@ -601,7 +701,7 @@ class Desa extends Model
      * @param  \Illuminate\Database\Eloquent\Builder  $query
      * @return \Illuminate\Database\Eloquent\Builder
      */
-    public function scopeFillter($query, array $fillters)
+    public function scopeFillter(Builder $query, array $fillters): Builder
     {
         $fillters = array_merge([
             'akses' => null,
@@ -617,6 +717,7 @@ class Desa extends Model
             'domain' => null,
             'jumlah_domain' => null,
             'punya_riwayat' => null,
+            'period' => null,
         ], $fillters);
 
         return $query->select(['*'])
@@ -649,16 +750,16 @@ class Desa extends Model
                 $query->whereRaw('greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) >= now() - interval 2 month');
             })
             ->when($fillters['akses'] == 3, function ($query) {
-                $query->whereRaw("greatest(coalesce(tgl_akses_lokal, '1970-01-01 00:00:00'), coalesce(tgl_akses_hosting, '1970-01-01 00:00:00')) >= now() - interval 4 month and greatest(coalesce(tgl_akses_lokal, '1970-01-01 00:00:00'), coalesce(tgl_akses_hosting, '1970-01-01 00:00:00')) < DATE(now() - interval 29 day)");
+                $query->whereRaw("greatest(coalesce(tgl_akses_lokal, '1970-01-01 00:00:00'), coalesce(tgl_akses_hosting, '1970-01-01 00:00:00')) >= now() - interval 4 month and greatest(coalesce(tgl_akses_lokal, '1970-01-01 00:00:00'), coalesce(tgl_akses_hosting, '1970-01-01 00:00:00')) < DATE(now() - interval ".self::HARI_AKTIF_BULANAN." day)");
             })
             ->when($fillters['akses'] == 4, function ($query) {
                 $query->whereRaw('greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) >= now() - interval 7 day');
             })
             ->when($fillters['akses'] == 5, function ($query) {
-                $query->whereRaw("versi_lokal <> '' and versi_hosting is null and coalesce(tgl_akses_lokal, 0) >= now() - interval 7 day");
+                $query->whereRaw(self::sqlOffline().' and coalesce(tgl_akses_lokal, 0) >= now() - interval 7 day');
             })
             ->when($fillters['akses'] == 6, function ($query) {
-                $query->whereRaw('greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) >= DATE(now() - interval 29 day)');
+                $query->whereRaw('greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) >= DATE(now() - interval '.self::HARI_AKTIF_BULANAN.' day)');
             })
             ->when($fillters['akses'] == 7, function ($query) {
                 $query->whereRaw('greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) >= now() - interval 3 month');
@@ -668,6 +769,13 @@ class Desa extends Model
             })
             ->when($fillters['akses'] == 9, function ($query) {
                 $query->whereRaw('greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) < now() - interval 6 month');
+            })
+            // Rentang akses terakhir; rumus identik dengan kolom "aktif" di scopeJumlahDesa
+            ->when(self::parsePeriode($fillters['period']), function ($query, $range) {
+                $query->whereRaw(
+                    "greatest(coalesce(tgl_akses_lokal, '1970-01-01 00:00:00'), coalesce(tgl_akses_hosting, '1970-01-01 00:00:00')) between ? and ?",
+                    $range
+                );
             })
             ->when($fillters['versi_lokal'], function ($query, $versi) {
                 $query->where('versi_lokal', $versi);
@@ -742,7 +850,7 @@ class Desa extends Model
             });
     }
 
-    public function getFormatCreatedAtAttribute()
+    public function getFormatCreatedAtAttribute(): ?string
     {
         if ($this->created_at) {
             return $this->created_at->format('d/m/Y');
@@ -756,7 +864,7 @@ class Desa extends Model
      *
      * @return \Illuminate\Database\Eloquent\Relations\HasMany
      */
-    public function mobile()
+    public function mobile(): HasMany
     {
         return $this->hasMany(TrackMobile::class, 'kode_desa', 'kode_desa');
     }
@@ -766,12 +874,12 @@ class Desa extends Model
      *
      * @return \Illuminate\Database\Eloquent\Relations\HasMany
      */
-    public function kelolaDesa()
+    public function kelolaDesa(): HasMany
     {
         return $this->hasMany(TrackKeloladesa::class, 'kode_desa', 'kode_desa');
     }
 
-    public function scopeWilayahKhusus($query)
+    public function scopeWilayahKhusus(Builder $query): void
     {
         $provinsi = session('provinsi');
         $query->when($provinsi, function ($r) use ($provinsi) {
@@ -779,17 +887,17 @@ class Desa extends Model
         });
     }
 
-    public function scopeWhereNotNullLatLng($query)
+    public function scopeWhereNotNullLatLng(Builder $query): Builder
     {
         return $query->whereNotNull('lat')->whereNotNull('lng');
     }
 
-    public function scopeOnline($query)
+    public function scopeOnline(Builder $query): Builder
     {
         return $query->where('versi_hosting', '!=', '');
     }
 
-    public function scopeAktif($query, $batasTgl, $tglAwal = null)
+    public function scopeAktif(Builder $query, $batasTgl, ?string $tglAwal = null): Builder
     {
         if ($tglAwal) {
             $start = Carbon::parse($tglAwal)->startOfDay();
@@ -813,12 +921,12 @@ class Desa extends Model
         ", [$maksimalTanggal]);
     }
 
-    public function scopeAktifOnline($query, $batasTgl)
+    public function scopeAktifOnline(Builder $query, $batasTgl): Builder
     {
         return $query->online()->aktif($batasTgl);
     }
 
-    public function scopeLatestPremiumVersion($query)
+    public function scopeLatestPremiumVersion(Builder $query): string
     {
         $versi = $query->where('versi_hosting', 'like', '%-premium')
             ->orderByRaw(
@@ -832,7 +940,7 @@ class Desa extends Model
         return $versi;
     }
 
-    public function scopeLatestUmumVersion($query)
+    public function scopeLatestUmumVersion(Builder $query): string
     {
         $versi = $query->where('versi_hosting', 'not like', '%-premium')
             ->orderByRaw(
@@ -846,61 +954,93 @@ class Desa extends Model
         return $versi;
     }
 
-    public function scopeLatestVersion($query)
+    public function scopeLatestVersion(Builder $query): Builder
     {
         return $query->orderByRaw('CAST(SUBSTRING_INDEX(versi_hosting, "-", 1) AS DECIMAL) DESC')
             ->orderBy('versi_hosting', 'DESC');
     }
 
-    public function scopeAnjungan($query)
+    public function scopeAnjungan(Builder $query): Builder
     {
         return $query->where('anjungan', true);
     }
 
-    public function isPemdaHosting()
+    public function isPemdaHosting(): bool
     {
         return Str::endsWith($this->url_hosting, '.go.id');
     }
 
-    public function isNew()
+    public function isNew(): bool
     {
         return $this->created_at->format('Y-m-d') == date('Y-m-d');
     }
 
-    public function scopeTemaPalanta($query)
+    public function scopeTemaPalanta(Builder $query): int
     {
         return $query->where('tema', 'Palanta')->count();
     }
 
-    public function scopeTemaNatra($query)
+    public function scopeTemaNatra(Builder $query): int
     {
         return $query->where('tema', 'Natra')->count();
     }
 
-    public function scopeTemaEsensi($query)
+    public function scopeTemaEsensi(Builder $query): int
     {
         return $query->where('tema', 'Esensi')->count();
     }
 
-    public function scopeTema($query)
+    public function scopeTema(Builder $query): int
     {
-        return $query->whereIn('tema', ['esensi', 'natra', 'palanta'])->count();
+        return $query->whereIn('tema', self::TEMA_BAWAAN)->count();
     }
 
-    public function scopeHostingOnline($query)
+    public function scopeHostingOnline(Builder $query): Builder
     {
-        return $query->whereNotNull($this->getTable().'.versi_hosting')
-                     ->where($this->getTable().'.versi_hosting', '<>', '');
+        return self::whereHostingOnline($query, $this->getTable());
     }
 
-    public function scopeHostingOffline($query)
+    public function scopeHostingOffline(Builder $query): Builder
     {
-        return $query->whereNotNull($this->getTable().'.versi_lokal')
-                     ->where($this->getTable().'.versi_lokal', '<>', '')
-                     ->where(function ($q) {
-                         $q->whereNull($this->getTable().'.versi_hosting')
-                           ->orWhere($this->getTable().'.versi_hosting', '');
-                     });
+        return self::whereHostingOffline($query, $this->getTable());
+    }
+
+    /**
+     * Definisi tunggal status server desa (issue #748).
+     * Online: versi hosting terisi. Offline: versi lokal terisi dan belum ada versi hosting.
+     * Semua laporan memakai dua fungsi ini agar angkanya konsisten.
+     *
+     * @param  string  $prefix  Prefix kolom, misalnya 'desa.' atau '' (kosong)
+     */
+    public static function sqlOnline(string $prefix = ''): string
+    {
+        return "({$prefix}versi_hosting IS NOT NULL AND {$prefix}versi_hosting <> '')";
+    }
+
+    /**
+     * @param  string  $prefix  Prefix kolom, misalnya 'desa.' atau '' (kosong)
+     */
+    public static function sqlOffline(string $prefix = ''): string
+    {
+        return "({$prefix}versi_lokal IS NOT NULL AND {$prefix}versi_lokal <> '' AND ({$prefix}versi_hosting IS NULL OR {$prefix}versi_hosting = ''))";
+    }
+
+    /**
+     * @param  \Illuminate\Database\Query\Builder|\Illuminate\Database\Eloquent\Builder  $query
+     * @return \Illuminate\Database\Query\Builder|\Illuminate\Database\Eloquent\Builder
+     */
+    private static function whereHostingOnline(QueryBuilder|Builder $query, string $table): QueryBuilder|Builder
+    {
+        return $query->whereRaw(self::sqlOnline($table.'.'));
+    }
+
+    /**
+     * @param  \Illuminate\Database\Query\Builder|\Illuminate\Database\Eloquent\Builder  $query
+     * @return \Illuminate\Database\Query\Builder|\Illuminate\Database\Eloquent\Builder
+     */
+    private static function whereHostingOffline(QueryBuilder|Builder $query, string $table): QueryBuilder|Builder
+    {
+        return $query->whereRaw(self::sqlOffline($table.'.'));
     }
 
     /**
@@ -910,7 +1050,7 @@ class Desa extends Model
      * @param  string|null  $layanan
      * @return \Illuminate\Database\Eloquent\Builder
      */
-    public function scopeLayanan($query, $layanan = null)
+    public function scopeLayanan(Builder $query, ?string $layanan = null): Builder
     {
         if ($layanan === null) {
             return $query;
@@ -926,7 +1066,7 @@ class Desa extends Model
      * @param  string|null  $sebutanDesa
      * @return \Illuminate\Database\Eloquent\Builder
      */
-    public function scopeSebutanDesa($query, $sebutanDesa = null)
+    public function scopeSebutanDesa(Builder $query, ?string $sebutanDesa = null): Builder
     {
         if ($sebutanDesa === null) {
             return $query;
@@ -941,7 +1081,7 @@ class Desa extends Model
      * @param  \Illuminate\Database\Eloquent\Builder  $query
      * @return \Illuminate\Database\Eloquent\Builder
      */
-    public function scopeKecamatanOpenSID($query, $fillters = [])
+    public function scopeKecamatanOpenSID(Builder $query, array $fillters = []): Builder
     {
         $subQuery = Desa::fillter($fillters)->toBoundSql();
 
@@ -952,15 +1092,15 @@ class Desa extends Model
             ->selectRaw('sub.nama_kabupaten')
             ->selectRaw('sub.kode_provinsi')
             ->selectRaw('sub.nama_provinsi')
-            ->selectRaw("count(case when versi_lokal <> '' and versi_hosting is null then 1 else null end) as 'offline'")
-            ->selectRaw("count(case when versi_hosting <> '' and versi_lokal is null then 1 else null end) as 'online'")
+            ->selectRaw("count(case when ".self::sqlOffline()." then 1 else null end) as 'offline'")
+            ->selectRaw("count(case when ".self::sqlOnline()." then 1 else null end) as 'online'")
             ->selectRaw("count(*) as 'total_desa'")
             ->fromRaw("({$subQuery}) as sub")
             ->groupBy(['sub.kode_kecamatan', 'sub.nama_kecamatan', 'sub.kode_kabupaten', 'sub.nama_kabupaten', 'sub.kode_provinsi', 'sub.nama_provinsi'])
             ->orderBy('sub.nama_kecamatan');
     }
 
-    public function scopeTemaPro($query)
+    public function scopeTemaPro(Builder $query): int
     {
         return $query->where(function ($q) {
             foreach (self::TEMA_PRO as $tema) {
@@ -969,7 +1109,7 @@ class Desa extends Model
         })->whereNotNull('tema')->count();
     }
 
-    public function scopeTemaProList($query)
+    public function scopeTemaProList(Builder $query): Collection
     {
         // Get data for themes that exist in database
         $existingThemes = $query->where(function ($q) {

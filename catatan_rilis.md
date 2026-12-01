@@ -1,4 +1,4 @@
-Di rilis v2611.0.0 berisi perbaikan yang diminta Komunitas Open Desa.
+Di rilis v2612.0.0 berisi perbaikan yang diminta Komunitas Open Desa.
 
 #### Penambahan Fitur
 
@@ -7,6 +7,17 @@ Di rilis v2611.0.0 berisi perbaikan yang diminta Komunitas Open Desa.
 #### Perbaikan Bug
 
 1. [#729](https://github.com/OpenSID/pantau/issues/729) Perbaikan informasi rilis OpenSID umum tidak sesuai aktual.
+2. [#743](https://github.com/OpenSID/pantau/issues/743) Perbaikan filter wilayah dasbor publik (kecamatan selalu 0, daftar desa tidak terfilter).
+3. [#744](https://github.com/OpenSID/pantau/issues/744) Perbaikan Klik kartu Desa Aktif di dasbor publik membuka filter 7 hari padahal angka 30 hari.
+4. [#742](https://github.com/OpenSID/pantau/issues/742) Batasi /laporan/desa untuk login, pakai endpoint publik whitelist, dan tanggal Akses Terakhir dari tgl_akses.
+5. [#745](https://github.com/OpenSID/pantau/issues/745) Fix: Menu Desa Aktif memakai definisi "Aktif Bulanan" (30 hari) seperti kartu dashboard admin.
+6. [#747](https://github.com/OpenSID/pantau/issues/747) fix: perbaiki label dan filter premium pada statistik kabupaten.
+7. [#761](https://github.com/OpenSID/pantau/issues/761) Perbaiki filter wilayah gagal 401 di halaman publik
+8. [#748](https://github.com/OpenSID/pantau/issues/748) Fix: satukan definisi server Online dan Offline di semua laporan.
+9. [#750](https://github.com/OpenSID/pantau/issues/750) Seragamkan sumber data dan validasi peta sebaran publik dan admin.
+10. [#751](https://github.com/OpenSID/pantau/issues/751) Tetapkan Lestari sebagai Tema Pro dan samakan total tema bawaan dengan kartunya.
+  
 
 #### Penyesuaian Teknis
 
+1. [#734](https://github.com/OpenSID/pantau/issues/734) Too many connections di MySQL production akibat endpoint track desa.
