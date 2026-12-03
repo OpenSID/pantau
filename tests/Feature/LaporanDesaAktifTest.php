@@ -292,4 +292,37 @@ class LaporanDesaAktifTest extends TestCase
         $this->assertNotNull($desaData);
         $this->assertEquals(1, $desaData['akses_count']);
     }
+
+    public function test_laporan_desa_aktif_ajax_bisa_diakses_dengan_method_post()
+    {
+        Desa::factory()->create([
+            'nama_desa' => 'DesaPostAktif_'.uniqid(),
+            'updated_at' => now(),
+            'tgl_akses_lokal' => now()->subDays(3),
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->post('/laporan/desa-aktif', ['draw' => 1, 'start' => 0, 'length' => 10, 'akses' => '4'], [
+                'X-Requested-With' => 'XMLHttpRequest',
+                'Accept' => 'application/json',
+            ]);
+
+        $response->assertStatus(200);
+        $response->assertJsonStructure([
+            'draw',
+            'recordsTotal',
+            'recordsFiltered',
+            'data',
+        ]);
+    }
+
+    public function test_guest_tidak_bisa_mengakses_laporan_desa_aktif()
+    {
+        $response = $this->post('/laporan/desa-aktif', ['draw' => 1, 'start' => 0, 'length' => 10], [
+            'X-Requested-With' => 'XMLHttpRequest',
+            'Accept' => 'application/json',
+        ]);
+
+        $response->assertStatus(401);
+    }
 }
