@@ -10,9 +10,9 @@ class MargaController extends Controller
 {
     public function index(Request $request)
     {
-        $kodeSuku = $request->get('suku');
-        $nameSuku = $request->get('name_suku');
-        $search = $request->get('q');
+        $kodeSuku = ($request->query('suku') ?? $request->post('suku'));
+        $nameSuku = ($request->query('name_suku') ?? $request->post('name_suku'));
+        $search = ($request->query('q') ?? $request->post('q'));
         $marga = Marga::selectRaw('id, name')
             ->when($kodeSuku, static fn ($q) => $q->whereRelation('suku', 'ethnic_group_id', $kodeSuku))
             ->when($nameSuku, static fn ($q) => $q->whereRelation('suku', 'name', $nameSuku))

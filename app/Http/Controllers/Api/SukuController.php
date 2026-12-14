@@ -10,9 +10,9 @@ class SukuController extends Controller
 {
     public function index(Request $request)
     {
-        $kodeProv = $request->get('kode_prov');
-        $wilayahAdat = $request->get('wilayah_adat');
-        $search = $request->get('q');
+        $kodeProv = ($request->query('kode_prov') ?? $request->post('kode_prov'));
+        $wilayahAdat = ($request->query('wilayah_adat') ?? $request->post('wilayah_adat'));
+        $search = ($request->query('q') ?? $request->post('q'));
         $suku = Suku::selectRaw('id, name, name as text')
             ->when($kodeProv, static fn ($q) => $q->whereRelation('region', 'region_code', $kodeProv))
             ->when($wilayahAdat, static fn ($q) => $q->whereRelation('wilayahAdat', 'name', $wilayahAdat))

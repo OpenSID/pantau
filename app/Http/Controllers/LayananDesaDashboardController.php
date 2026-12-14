@@ -80,7 +80,7 @@ class LayananDesaDashboardController extends Controller
     public function install_baru(Request $request)
     {
         if ($request->ajax()) {
-            $period = $request->get('period') ?? Carbon::now()->subDays(7)->format('Y-m-d').' - '.Carbon::now()->format('Y-m-d');
+            $period = ($request->query('period') ?? $request->post('period')) ?? Carbon::now()->subDays(7)->format('Y-m-d').' - '.Carbon::now()->format('Y-m-d');
             $fillters = [
                 'kode_provinsi' => $request->kode_provinsi,
                 'kode_kabupaten' => $request->kode_kabupaten,
@@ -102,11 +102,11 @@ class LayananDesaDashboardController extends Controller
 
     public function summary(Request $request)
     {
-        $periodUser = $request->get('period');
-        $period = $request->get('period') ?? '1970-01-01'.' - '.Carbon::now()->format('Y-m-d');
-        $provinsi = $request->get('provinsi');
-        $kabupaten = $request->get('kabupaten');
-        $kecamatan = $request->get('kecamatan');
+        $periodUser = ($request->query('period') ?? $request->post('period'));
+        $period = ($request->query('period') ?? $request->post('period')) ?? '1970-01-01'.' - '.Carbon::now()->format('Y-m-d');
+        $provinsi = ($request->query('provinsi') ?? $request->post('provinsi'));
+        $kabupaten = ($request->query('kabupaten') ?? $request->post('kabupaten'));
+        $kecamatan = ($request->query('kecamatan') ?? $request->post('kecamatan'));
         $tanggalPeriod = explode(' - ', $period);
         $tanggalAwal = $tanggalPeriod[0].' 00:00:00';
         $tanggalAkhir = $tanggalPeriod[1].' 23:59:59';
@@ -156,7 +156,7 @@ class LayananDesaDashboardController extends Controller
     public function peta(Request $request)
     {
         if ($request->ajax()) {
-            $period = $request->get('period') ?? '1970-01-01'.' - '.Carbon::now()->format('Y-m-d');
+            $period = ($request->query('period') ?? $request->post('period')) ?? '1970-01-01'.' - '.Carbon::now()->format('Y-m-d');
             $tanggalPeriod = explode(' - ', $period);
             $tanggalAwal = $tanggalPeriod[0].' 00:00:00';
             $tanggalAkhir = $tanggalPeriod[1].' 23:59:59';

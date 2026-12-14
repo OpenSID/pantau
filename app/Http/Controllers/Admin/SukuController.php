@@ -18,7 +18,7 @@ class SukuController extends Controller
     public function index(Request $request)
     {
         if ($request->excel) {
-            $paramDatatable = json_decode($request->get('params'), 1);
+            $paramDatatable = json_decode(($request->query('params') ?? $request->post('params')), 1);
             $request->merge($paramDatatable);
         }
 

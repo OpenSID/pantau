@@ -67,7 +67,7 @@ class DashboardController extends Controller
             if (! auth()->check()) {
                 abort(403, 'Unauthorized');
             }
-            $paramDatatable = json_decode($request->get('params'), 1);
+            $paramDatatable = json_decode(($request->query('params') ?? $request->post('params')), 1);
             $request->merge($paramDatatable);
         }
 
