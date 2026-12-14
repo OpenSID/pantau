@@ -10,7 +10,7 @@ class PekerjaanPmiController extends Controller
 {
     public function index(Request $request)
     {
-        $search = $request->get('q');
+        $search = ($request->query('q') ?? $request->post('q'));
         $pekerjaanPmi = PekerjaanPmi::selectRaw('id, nama, nama as text')
             ->when($search, static fn ($q) => $q->where('nama', 'like', "%{$search}%"))
             ->paginate();

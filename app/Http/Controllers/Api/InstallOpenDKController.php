@@ -11,9 +11,9 @@ class InstallOpenDKController extends Controller
 {
     public function chart(Request $request)
     {
-        $provinsi = $request->get('provinsi');
-        $kabupaten = $request->get('kabupaten');
-        $kecamatan = $request->get('kecamatan');
+        $provinsi = ($request->query('provinsi') ?? $request->post('provinsi'));
+        $kabupaten = ($request->query('kabupaten') ?? $request->post('kabupaten'));
+        $kecamatan = ($request->query('kecamatan') ?? $request->post('kecamatan'));
         $minCreatedAt = Carbon::now()->subYears(2)->format('Y-m-d');
         $opendk = Opendk::selectRaw("DATE_FORMAT(created_at, '%m-%Y') month_year, count(*) as total")
             ->groupBy('month_year')->orderBy('created_at')->whereDate('created_at', '>', $minCreatedAt);
