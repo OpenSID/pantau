@@ -29,12 +29,26 @@ class OpendkController extends Controller
         $versiOpensid = lastrelease_opendk();
         $version = cleanVersi($versiOpensid);
 
-        $totalKecamatan = $this->opendk->wilayahkhusus()->count();
-        $totalAktifKecamatan = $this->opendk->wilayahkhusus()->active()->count();
-        $totalVersiTerbaruKecamatan = $version ? $this->opendk->wilayahkhusus()->versiTerbaru($version)->count() : 10;
-        $totalKabupaten = $this->opendk->wilayahkhusus()->distinct('kode_kabupaten')->count();
-        $totalAktifKabupaten = $this->opendk->wilayahkhusus()->active()->distinct('kode_kabupaten')->count();
-        $totalVersiTerbaruKabupaten = $version ? $this->opendk->wilayahkhusus()->versiTerbaru($version)->distinct('kode_kabupaten')->count() : 0;
+        // Seluruh total widget dihitung dalam satu query agregat.
+        $aktif = 'updated_at >= now() - interval '.Opendk::ACTIVE_DAYS.' day';
+        $sql = "COUNT(*) AS total_kec,
+            SUM(CASE WHEN {$aktif} THEN 1 ELSE 0 END) AS aktif_kec,
+            COUNT(DISTINCT kode_kabupaten) AS total_kab,
+            COUNT(DISTINCT CASE WHEN {$aktif} THEN kode_kabupaten END) AS aktif_kab";
+        $bindings = [];
+        if ($version) {
+            $sql .= ', SUM(CASE WHEN versi LIKE ? THEN 1 ELSE 0 END) AS baru_kec,
+            COUNT(DISTINCT CASE WHEN versi LIKE ? THEN kode_kabupaten END) AS baru_kab';
+            $bindings = ["%{$version}%", "%{$version}%"];
+        }
+        $ringkasan = $this->opendk->wilayahkhusus()->selectRaw($sql, $bindings)->first();
+
+        $totalKecamatan = (int) $ringkasan->total_kec;
+        $totalAktifKecamatan = (int) $ringkasan->aktif_kec;
+        $totalVersiTerbaruKecamatan = $version ? (int) $ringkasan->baru_kec : 10;
+        $totalKabupaten = (int) $ringkasan->total_kab;
+        $totalAktifKabupaten = (int) $ringkasan->aktif_kab;
+        $totalVersiTerbaruKabupaten = $version ? (int) $ringkasan->baru_kab : 0;
         $kecamatanWidgets = [
             'semua' => ['urlWidget' => url($this->baseRoute.'/kecamatan'), 'titleWidget' => 'Total Kecamatan', 'classWidget' => 'col-lg-4', 'classBackgroundWidget' => 'bg-info', 'totalWidget' => $totalKecamatan, 'iconWidget' => 'fa-shopping-cart'],
             'aktif' => ['urlWidget' => url($this->baseRoute.'/kecamatan?akses_opendk=1'), 'titleWidget' => 'Kecamatan pengguna Aktif', 'classWidget' => 'col-lg-4', 'classBackgroundWidget' => 'bg-success', 'totalWidget' => $totalAktifKecamatan, 'iconWidget' => 'fa-shopping-cart'],
@@ -102,6 +116,12 @@ class OpendkController extends Controller
 
     public function kabupaten(Request $request)
     {
+        if ($request->ajax()) {
+            // Paging, pencarian, dan hitung total dikerjakan di SQL oleh DataTables.
+            return DataTables::of(Opendk::wilayahkhusus()->kabupaten($request))
+                ->make(true);
+        }
+
         $fillters = [
             'kode_provinsi' => $request->kode_provinsi,
             'kode_kabupaten' => $request->kode_kabupaten,
@@ -109,15 +129,6 @@ class OpendkController extends Controller
             'versi_opendk' => $request->versi_opendk,
         ];
         $listVersi = $this->getListVersion();
-        if ($request->ajax()) {
-            return DataTables::of(Opendk::wilayahkhusus()->with(['childKecamatan' => function ($r) {
-                $r->select('kode_kabupaten', 'kode_kecamatan');
-            }])->kabupaten($request)->get())
-                ->addColumn('jumlah', function ($data) {
-                    return $data->childKecamatan->count();
-                })
-                ->make(true);
-        }
 
         return view($this->baseView.'.kabupaten', compact('fillters', 'listVersi'));
     }

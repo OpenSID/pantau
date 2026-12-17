@@ -82,9 +82,19 @@ class Opendk extends Model
         ]);
     }
 
+    /**
+     * Scope daftar kabupaten unik (satu baris per kode_kabupaten) beserta jumlah
+     * kecamatan yang lolos filter. Dikelompokkan hanya berdasarkan kode, agar
+     * nama kabupaten/provinsi yang berbeda ejaan tidak memunculkan baris ganda.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder  $query
+     * @return \Illuminate\Database\Eloquent\Builder
+     */
     public function scopeKabupaten($query, $fillters = [])
     {
-        return $query->filterDatatable($fillters)->distinct('kode_kabupaten, nama_kabupaten, nama_provinsi, kode_provinsi')->select(['kode_kabupaten', 'nama_kabupaten', 'nama_provinsi', 'kode_provinsi']);
+        return $query->filterDatatable($fillters)
+            ->selectRaw('kode_kabupaten, MAX(nama_kabupaten) as nama_kabupaten, MAX(nama_provinsi) as nama_provinsi, MAX(kode_provinsi) as kode_provinsi, COUNT(*) as jumlah')
+            ->groupBy('kode_kabupaten');
     }
 
     public function childKecamatan()
@@ -95,7 +105,7 @@ class Opendk extends Model
     protected function scopeFilterDatatable($query, $fillters)
     {
         return $query->when(! empty($fillters['versi_opendk']), function ($query) use ($fillters) {
-            return $query->whereRaw("right((LEFT(replace(versi, '.',''),5)),4) = '".$fillters['versi_opendk']."'");
+            return $query->whereRaw("right((LEFT(replace(versi, '.',''),5)),4) = ?", [(string) $fillters['versi_opendk']]);
         })->when(! empty($fillters['akses_opendk']), function ($query) use ($fillters) {
             $interval = 'interval '.self::ACTIVE_DAYS.' day';
             $sign = '>=';
