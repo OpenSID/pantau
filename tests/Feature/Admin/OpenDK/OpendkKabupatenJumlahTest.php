@@ -113,6 +113,62 @@ class OpendkKabupatenJumlahTest extends TestCase
         $this->actingAs($user)->get('/opendk/kabupaten')->assertStatus(200);
     }
 
+    /**
+     * Total kecamatan di /opendk harus sama dengan total kolom Jumlah di /opendk/kabupaten,
+     * termasuk ketika satu kode kabupaten punya ejaan nama yang berbeda.
+     */
+    public function test_total_kecamatan_di_opendk_sama_dengan_total_jumlah_kabupaten()
+    {
+        $unik = strtoupper(Str::random(8));
+        $kodeProvinsi = 'P'.$unik;
+
+        // Kabupaten A: tiga kecamatan, dua di antaranya dengan ejaan nama berbeda.
+        $this->buatKecamatan('A1'.$unik, 'KA'.$unik, $kodeProvinsi, 'KAB. CONTOH', 'PROV CONTOH', '12345');
+        $this->buatKecamatan('A2'.$unik, 'KA'.$unik, $kodeProvinsi, 'CONTOH', 'PROVINSI CONTOH', '12345');
+        $this->buatKecamatan('A3'.$unik, 'KA'.$unik, $kodeProvinsi, 'KAB. CONTOH', 'PROV CONTOH', '99999');
+
+        // Kabupaten B: dua kecamatan.
+        $this->buatKecamatan('B1'.$unik, 'KB'.$unik, $kodeProvinsi, 'KAB. LAIN', 'PROV CONTOH', '99999');
+        $this->buatKecamatan('B2'.$unik, 'KB'.$unik, $kodeProvinsi, 'KAB. LAIN', 'PROV CONTOH', '99999');
+
+        $user = User::factory()->create();
+
+        $totalKecamatan = $this->actingAs($user)->get('/opendk')->viewData('kecamatanWidgets')['semua']['totalWidget'];
+        $totalJumlah = $this->jumlahSemuaKabupaten($user);
+
+        $this->assertSame((int) $totalKecamatan, $totalJumlah, 'Total kecamatan di /opendk tidak sama dengan total Jumlah di /opendk/kabupaten');
+    }
+
+    /**
+     * Menjumlahkan kolom jumlah dari seluruh halaman /opendk/kabupaten.
+     */
+    private function jumlahSemuaKabupaten(User $user): int
+    {
+        $total = 0;
+        $start = 0;
+        $panjang = 100;
+
+        do {
+            $response = $this->actingAs($user)
+                ->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
+                ->getJson('/opendk/kabupaten?'.http_build_query([
+                    'draw' => 1,
+                    'start' => $start,
+                    'length' => $panjang,
+                ]));
+            $response->assertStatus(200);
+
+            foreach ($response->json('data') as $baris) {
+                $total += (int) $baris['jumlah'];
+            }
+
+            $start += $panjang;
+            $totalBaris = (int) $response->json('recordsTotal');
+        } while ($start < $totalBaris);
+
+        return $total;
+    }
+
     private function buatKecamatan(string $kodeKecamatan, string $kodeKabupaten, string $kodeProvinsi, string $namaKabupaten, string $namaProvinsi, string $versi = '1.0.0'): void
     {
         Opendk::create([
