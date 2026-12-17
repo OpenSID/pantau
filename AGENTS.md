@@ -58,12 +58,6 @@ This file provides guidance to agents when working with code in this repository.
 - Backup functions check for `/usr/bin/rclone` existence for cloud storage sync
 - Log permissions can be changed via `changeLogPermissions()` helper
 
-## Git Workflow (WAJIB)
-
-- Jangan pernah `git commit`, `git push`, atau `gh pr create` tanpa perintah eksplisit dari user untuk langkah itu. Persetujuan satu langkah tidak berlaku untuk langkah berikutnya.
-- Setelah mengubah kode, jalankan tes, laporkan hasilnya, lalu berhenti dan tunggu perintah user.
-- Deskripsi PR boleh dibuat sebagai file lokal (`docs/pr-description-<issue>.md`), tetapi tidak dipublikasikan tanpa perintah.
-
 ## Security & Bug Review Focus
 
 **Celah Keamanan yang Perlu Diperiksa:**
