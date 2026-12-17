@@ -73,9 +73,21 @@ class Pbb extends Model
         ]);
     }
 
+    /**
+     * Scope rekap kabupaten: satu baris per kode kabupaten, nama dari referensi wilayah (tbl_regions)
+     * dengan cadangan nama dari data PBB, dan jumlah desa dihitung di SQL dengan filter yang sama.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder  $query
+     * @return \Illuminate\Database\Eloquent\Builder
+     */
     public function scopeKabupaten($query, $fillters = [])
     {
-        return $query->filterDatatable($fillters)->distinct('kode_kabupaten, nama_kabupaten, nama_provinsi, kode_provinsi')->select(['kode_kabupaten', 'nama_kabupaten', 'nama_provinsi', 'kode_provinsi']);
+        return $query->filterDatatable($fillters)
+            ->selectRaw('pbb.kode_kabupaten, MAX(pbb.kode_provinsi) as kode_provinsi,
+                COALESCE((SELECT wil.region_name FROM tbl_regions wil WHERE wil.region_code = pbb.kode_kabupaten AND wil.deleted_at IS NULL LIMIT 1), MAX(pbb.nama_kabupaten)) as nama_kabupaten,
+                COALESCE((SELECT prov.region_name FROM tbl_regions wil JOIN tbl_regions prov ON prov.region_code = wil.parent_code AND prov.deleted_at IS NULL WHERE wil.region_code = pbb.kode_kabupaten AND wil.deleted_at IS NULL LIMIT 1), MAX(pbb.nama_provinsi)) as nama_provinsi')
+            ->withCount(['childKecamatan as jumlah' => fn ($q) => $q->filterDatatable($fillters)])
+            ->groupBy('pbb.kode_kabupaten');
     }
 
     public function childKecamatan()
