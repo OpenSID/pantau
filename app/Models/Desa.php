@@ -265,7 +265,10 @@ class Desa extends Model
                     select count(id)
                     from desa as x
                     where {$sqlOffline}
-                    and coalesce(x.tgl_akses_lokal, '1970-01-01 00:00:00') >= DATE(now() - interval 29 day)
+                    and greatest(
+                        coalesce(x.tgl_akses_lokal, '1970-01-01 00:00:00'),
+                        coalesce(x.tgl_akses_hosting, '1970-01-01 00:00:00')
+                    ) >= DATE(now() - interval ".self::HARI_AKTIF_BULANAN." day)
                     {$states} {$filterWilayah}
                 ) as desa_offline
                 ");
