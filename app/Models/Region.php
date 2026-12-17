@@ -118,6 +118,109 @@ class Region extends Model
     }
 
     /**
+     * Riwayat perubahan (tambah dan ubah nama) untuk desa ini.
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     */
+    public function riwayat()
+    {
+        return $this->hasMany(RiwayatDesa::class, 'region_id')->orderByDesc('created_at')->orderByDesc('id');
+    }
+
+    /**
+     * Batasi query desa (scope desa()/kecamatan()) ke wilayah Admin Wilayah.
+     * Pengguna selain Admin Wilayah tidak dibatasi.
+     *
+     * Scope ini mengandalkan alias join `kab` dan `prov` yang sudah ada pada
+     * scopeDesa() dan scopeKecamatan().
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder  $query
+     * @return \Illuminate\Database\Eloquent\Builder
+     */
+    public function scopeAksesWilayahUser($query, ?User $user = null)
+    {
+        $user ??= Auth::user();
+
+        if (! $user || ! $user->hasRole('Admin Wilayah')) {
+            return $query;
+        }
+
+        $akses = $user->userRegionAccess;
+
+        if ($akses?->kode_kabupaten) {
+            return $query->where('kab.region_code', $akses->kode_kabupaten);
+        }
+
+        if ($akses?->kode_provinsi) {
+            return $query->where('prov.region_code', $akses->kode_provinsi);
+        }
+
+        return $query->whereRaw('1 = 0');
+    }
+
+    /**
+     * Apakah id ini desa dan boleh diakses pengguna. Admin Wilayah dibatasi wilayahnya.
+     */
+    public static function desaTerizinkan(int|string $id, ?User $user = null): bool
+    {
+        $user ??= Auth::user();
+
+        // Id harus benar-benar desa (bukan provinsi/kabupaten/kecamatan) untuk semua pengguna
+        $query = static::desa()->where('tbl_regions.id', $id);
+
+        if (! $user || ! $user->hasRole('Admin Wilayah')) {
+            return $query->exists();
+        }
+
+        return $query->aksesWilayahUser($user)->exists();
+    }
+
+    /**
+     * Apakah kode ini tingkat desa (format XX.XX.XX.XXXX). Provinsi, kabupaten, dan kecamatan bukan desa.
+     */
+    public static function isKodeDesa(string $kode): bool
+    {
+        return preg_match('/^\d{2}\.\d{2}\.\d{2}\.\d{4}$/', $kode) === 1;
+    }
+
+    /**
+     * Apakah kode wilayah (provinsi, kabupaten, kecamatan, atau desa) berada di dalam
+     * wilayah akses pengguna. Dipakai untuk memeriksa berkas impor sebelum diproses.
+     */
+    public static function kodeTerizinkan(string $kode, ?User $user = null): bool
+    {
+        $user ??= Auth::user();
+
+        if (! $user || ! $user->hasRole('Admin Wilayah')) {
+            return true;
+        }
+
+        $akses = $user->userRegionAccess;
+        $batas = $akses?->kode_kabupaten ?: $akses?->kode_provinsi;
+
+        if (! $batas || $kode === '') {
+            return false;
+        }
+
+        // Hanya kode di bawah batas; kode batas itu sendiri (kabupaten/provinsi) tidak diizinkan
+        return $kode !== $batas && str_starts_with($kode, $batas.'.');
+    }
+
+    /**
+     * Apakah kecamatan dengan kode ini boleh dipakai sebagai induk desa oleh pengguna.
+     */
+    public static function kecamatanTerizinkan(string $kodeKecamatan, ?User $user = null): bool
+    {
+        $user ??= Auth::user();
+
+        if (! $user || ! $user->hasRole('Admin Wilayah')) {
+            return true;
+        }
+
+        return static::kecamatan()->aksesWilayahUser($user)->where('tbl_regions.region_code', $kodeKecamatan)->exists();
+    }
+
+    /**
      * Get all of thn child for the Region
      *
      * @return \Illuminate\Database\Eloquent\Relations\HasMany

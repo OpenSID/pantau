@@ -31,7 +31,7 @@
                         </div>
                     </div>
                 </div>
-                <form method="POST" action="{{ route('desa.update', $desa->id) }}">
+                <form method="POST" enctype="multipart/form-data" action="{{ route('desa.update', $desa->id) }}">
                     <div class="card-body">
                         @method('PUT')
                         @csrf
@@ -124,6 +124,7 @@
                                 <textarea id="keterangan" name="keterangan" class="form-control" placeholder="Keterangan" maxlength="250" rows="5">{{ $desa->keterangan }}</textarea>
                             </div>
                         </div>
+                        @include('admin.wilayah.desa._lampiran', ['wajibLampiran' => true])
                     </div>
 
                     <div class="card-footer">

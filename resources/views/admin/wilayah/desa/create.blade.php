@@ -31,7 +31,7 @@
                         </div>
                     </div>
                 </div>
-                <form method="POST" action="{{ route('desa.store') }}">
+                <form method="POST" enctype="multipart/form-data" action="{{ route('desa.store') }}">
                     <div class="card-body">
                         @method('POST')
                         @csrf
@@ -107,6 +107,7 @@
                                 <textarea id="keterangan" name="keterangan" class="form-control" placeholder="Keterangan" maxlength="250" rows="5"></textarea>
                             </div>
                         </div>
+                        @include('admin.wilayah.desa._lampiran', ['wajibLampiran' => false])
                     </div>
 
                     <div class="card-footer">

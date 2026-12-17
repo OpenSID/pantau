@@ -25,10 +25,10 @@ class SebutanDesaServiceTest extends TestCase
 
     public function test_get_sebutan_desa_list_queries_database_on_cache_miss()
     {
-        // Get existing desa records from database
+        // Siapkan data desa sendiri, supaya test tidak bergantung pada isi database
+        Desa::factory()->count(3)->create();
         $desaRecords = Desa::take(3)->get();
 
-        // Ensure we have at least 3 records
         $this->assertGreaterThanOrEqual(3, $desaRecords->count(), 'Need at least 3 desa records for this test');
 
         // Update sebutan_desa values on existing records
