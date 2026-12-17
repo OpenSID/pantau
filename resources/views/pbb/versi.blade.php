@@ -24,7 +24,7 @@
                                 <tr>
                                     <th>No</th>
                                     <th>Versi</th>
-                                    <th>Url</th>
+                                    <th>Jumlah</th>
 
                                 </tr>
                             </thead>
