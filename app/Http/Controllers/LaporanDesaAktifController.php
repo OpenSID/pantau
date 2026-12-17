@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\DesaAktifExport;
 use App\Models\Desa;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Maatwebsite\Excel\Facades\Excel;
 use Yajra\DataTables\Facades\DataTables;
 
 class LaporanDesaAktifController extends Controller
@@ -22,50 +24,64 @@ class LaporanDesaAktifController extends Controller
             'tte' => $request->tte,
         ];
 
+        if ($request->excel) {
+            // Export memakai filter, kata kunci Cari, dan urutan tabel, tanpa paginasi (semua baris).
+            $dataTable = DataTables::of($this->queryDesaAktif($fillters));
+            $dataTable->filtering();
+            $dataTable->ordering();
+
+            return Excel::download(new DesaAktifExport($dataTable->results()), 'Desa-Aktif-OpenSID.xlsx');
+        }
+
         if ($request->ajax()) {
-            // Batas awal 30 hari kalender, sama dengan definisi Desa::scopeAktifBulanan().
-            $_30HariLalu = Carbon::now()->subDays(Desa::HARI_AKTIF_BULANAN)->startOfDay();
-
-            $query = Desa::query()
-                ->select([
-                    'desa.id',
-                    'desa.nama_desa',
-                    'desa.jml_surat_tte',
-                    'desa.jml_mandiri',
-                    'desa.jml_artikel',
-                    'desa.jml_dokumen',
-                    'desa.kode_provinsi',
-                    'desa.kode_kabupaten',
-                    'desa.kode_kecamatan',
-                    'desa.versi_lokal',
-                    'desa.versi_hosting',
-                    'desa.tgl_akses_lokal',
-                    'desa.tgl_akses_hosting',
-                    'desa.modul_tte',
-                    'desa.updated_at',
-                ])
-                ->selectRaw(
-                    '(SELECT COUNT(*) FROM akses WHERE akses.desa_id = desa.id AND akses.created_at >= ?) as akses_count',
-                    [$_30HariLalu]
-                )
-                ->selectRaw(
-                    "date_format(greatest(coalesce(desa.tgl_akses_lokal, 0), coalesce(desa.tgl_akses_hosting, 0)), '%Y-%m-%d') as tgl_akses"
-                )
-                // Definisi & cakupan sama dengan kartu "Desa Aktif" di dashboard admin (Desa::scopeJumlahDesa).
-                ->aktifBulanan()
-                ->desaValid()
-                ->when(session('provinsi'), function ($q, $provinsi) {
-                    $q->where('desa.kode_provinsi', $provinsi->kode_prov);
-                });
-
-            $this->applyFilters($query, $fillters);
-
-            return DataTables::of($query)
+            return DataTables::of($this->queryDesaAktif($fillters))
                 ->addIndexColumn()
                 ->make(true);
         }
 
         return view('laporan.desa_aktif', compact('fillters'));
+    }
+
+    private function queryDesaAktif(array $fillters)
+    {
+        // Batas awal 30 hari kalender, sama dengan definisi Desa::scopeAktifBulanan().
+        $_30HariLalu = Carbon::now()->subDays(Desa::HARI_AKTIF_BULANAN)->startOfDay();
+
+        $query = Desa::query()
+            ->select([
+                'desa.id',
+                'desa.nama_desa',
+                'desa.jml_surat_tte',
+                'desa.jml_mandiri',
+                'desa.jml_artikel',
+                'desa.jml_dokumen',
+                'desa.kode_provinsi',
+                'desa.kode_kabupaten',
+                'desa.kode_kecamatan',
+                'desa.versi_lokal',
+                'desa.versi_hosting',
+                'desa.tgl_akses_lokal',
+                'desa.tgl_akses_hosting',
+                'desa.modul_tte',
+                'desa.updated_at',
+            ])
+            ->selectRaw(
+                '(SELECT COUNT(*) FROM akses WHERE akses.desa_id = desa.id AND akses.created_at >= ?) as akses_count',
+                [$_30HariLalu]
+            )
+            ->selectRaw(
+                "date_format(greatest(coalesce(desa.tgl_akses_lokal, 0), coalesce(desa.tgl_akses_hosting, 0)), '%Y-%m-%d') as tgl_akses"
+            )
+            // Definisi & cakupan sama dengan kartu "Desa Aktif" di dashboard admin (Desa::scopeJumlahDesa).
+            ->aktifBulanan()
+            ->desaValid()
+            ->when(session('provinsi'), function ($q, $provinsi) {
+                $q->where('desa.kode_provinsi', $provinsi->kode_prov);
+            });
+
+        $this->applyFilters($query, $fillters);
+
+        return $query;
     }
 
     /**
