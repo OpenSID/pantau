@@ -25,6 +25,11 @@
                                 <i class="fas fa-filter"></i>
                             </a>
                         </div>
+                        <div class="col-sm-9 text-right">
+                            <a class="btn btn-sm btn-success" id="btn-export" role="button" href="#">
+                                <i class="fas fa-file-excel"></i> Excel
+                            </a>
+                        </div>
                     </div>
                 </div>
                 <div class="card-body">
@@ -184,6 +189,15 @@
             $('#tte').val('empty').change();
 
             desa.ajax.reload();
+        });
+
+        // Export memakai parameter request terakhir tabel (filter, Cari, urutan) dan mengunduh semua baris.
+        $('#btn-export').on('click', function(e) {
+            e.preventDefault();
+            const query = $.param($.extend(true, {}, desa.ajax.params(), {
+                excel: 1
+            }));
+            window.location.href = `{{ url('laporan/desa-aktif') }}?` + query;
         });
     </script>
 @endsection
