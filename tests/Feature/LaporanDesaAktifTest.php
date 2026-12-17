@@ -292,4 +292,54 @@ class LaporanDesaAktifTest extends TestCase
         $this->assertNotNull($desaData);
         $this->assertEquals(1, $desaData['akses_count']);
     }
+
+    public function test_rincian_hanya_offline_sama_dengan_kartu_dashboard()
+    {
+        $suffix = uniqid();
+
+        // Offline (tanpa versi hosting), diakses lokal 10 hari lalu: masuk
+        $offlineLokal = Desa::factory()->create([
+            'nama_desa' => 'DesaOfflineLokal_'.$suffix,
+            'versi_lokal' => '2612.0.0',
+            'versi_hosting' => null,
+            'tgl_akses_lokal' => now()->subDays(10),
+            'tgl_akses_hosting' => null,
+            'jenis' => 1,
+        ]);
+
+        // Offline, akses lokal 40 hari lalu tetapi akses hosting 3 hari lalu: tetap aktif, masuk
+        $offlineHosting = Desa::factory()->create([
+            'nama_desa' => 'DesaOfflineHosting_'.$suffix,
+            'versi_lokal' => '2612.0.0',
+            'versi_hosting' => null,
+            'tgl_akses_lokal' => now()->subDays(40),
+            'tgl_akses_hosting' => now()->subDays(3),
+            'jenis' => 1,
+        ]);
+
+        // Offline, tidak diakses dalam 30 hari: tidak masuk
+        $offlineLama = Desa::factory()->create([
+            'nama_desa' => 'DesaOfflineLama_'.$suffix,
+            'versi_lokal' => '2612.0.0',
+            'versi_hosting' => null,
+            'tgl_akses_lokal' => now()->subDays(40),
+            'tgl_akses_hosting' => null,
+            'jenis' => 1,
+        ]);
+
+        $kartu = (int) Desa::jumlahDesa()->first()->desa_offline;
+
+        $response = $this->actingAs($this->user)
+            ->get('/laporan/desa?status=2&akses=6&length=-1', [
+                'X-Requested-With' => 'XMLHttpRequest',
+            ]);
+
+        $response->assertStatus(200);
+        $this->assertSame($kartu, (int) $response->json('recordsFiltered'));
+
+        $names = collect($response->json('data'))->pluck('nama_desa')->toArray();
+        $this->assertContains($offlineLokal->nama_desa, $names);
+        $this->assertContains($offlineHosting->nama_desa, $names);
+        $this->assertNotContains($offlineLama->nama_desa, $names);
+    }
 }
