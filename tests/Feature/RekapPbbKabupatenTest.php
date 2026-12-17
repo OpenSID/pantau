@@ -151,4 +151,23 @@ class RekapPbbKabupatenTest extends TestCase
         $this->assertSame($totalKecamatan, $totalKabupaten);
         $this->assertSame($totalVersi, $totalKabupaten);
     }
+
+    /**
+     * Satu kode kabupaten yang tercatat dengan dua kode provinsi tetap dihitung satu kali.
+     *
+     * @return void
+     */
+    public function test_kode_kabupaten_dengan_dua_kode_provinsi_tetap_dihitung_sekali()
+    {
+        $this->actingAs(User::factory()->create());
+
+        Pbb::factory()->create(['kode_desa' => '91.91.01.0001', 'kode_kabupaten' => '91.91', 'kode_provinsi' => '91']);
+        Pbb::factory()->create(['kode_desa' => '91.91.02.0001', 'kode_kabupaten' => '91.91', 'kode_provinsi' => '90']);
+
+        $totalKabupaten = collect($this->get('/pbb/kabupaten', ['X-Requested-With' => 'XMLHttpRequest'])->json('data'))
+            ->where('kode_kabupaten', '91.91')
+            ->sum('jumlah');
+
+        $this->assertSame(2, $totalKabupaten);
+    }
 }

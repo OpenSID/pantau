@@ -83,11 +83,11 @@ class Pbb extends Model
     public function scopeKabupaten($query, $fillters = [])
     {
         return $query->filterDatatable($fillters)
-            ->selectRaw('pbb.kode_kabupaten, pbb.kode_provinsi,
+            ->selectRaw('pbb.kode_kabupaten, MAX(pbb.kode_provinsi) as kode_provinsi,
                 COALESCE((SELECT wil.region_name FROM tbl_regions wil WHERE wil.region_code = pbb.kode_kabupaten AND wil.deleted_at IS NULL LIMIT 1), MAX(pbb.nama_kabupaten)) as nama_kabupaten,
                 COALESCE((SELECT prov.region_name FROM tbl_regions wil JOIN tbl_regions prov ON prov.region_code = wil.parent_code AND prov.deleted_at IS NULL WHERE wil.region_code = pbb.kode_kabupaten AND wil.deleted_at IS NULL LIMIT 1), MAX(pbb.nama_provinsi)) as nama_provinsi')
             ->withCount(['childKecamatan as jumlah' => fn ($q) => $q->filterDatatable($fillters)])
-            ->groupBy('pbb.kode_kabupaten', 'pbb.kode_provinsi');
+            ->groupBy('pbb.kode_kabupaten');
     }
 
     public function childKecamatan()
