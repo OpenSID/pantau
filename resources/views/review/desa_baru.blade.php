@@ -63,6 +63,9 @@
         if (params.has('akses')) {
             $akses.val(params.get('akses')).change();
             $('#collapse-filter').collapse('show');
+        } else {
+            // Halaman ini khusus desa baru 7 hari terakhir: jadikan itu nilai awal
+            $akses.val('4').change();
         }
 
         var desa = $('#table-desa').DataTable({
@@ -125,7 +128,7 @@
 
         $(document).on('click', '#reset', function(e) {
             e.preventDefault();
-            $('#akses').val('0').change();
+            $('#akses').val('4').change();
             desa.ajax.reload();
         });
     </script>
