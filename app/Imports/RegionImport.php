@@ -37,9 +37,9 @@ class RegionImport implements ToModel, WithBatchInserts, WithUpserts, WithHeadin
     public function model(array $row)
     {
         return new Region([
-            'region_code' => $row['kode'],
-            'region_name' => $row['nama'],
-            'parent_code' => parent_code($row['kode']),
+            'region_code' => trim((string) $row['kode']),
+            'region_name' => trim((string) $row['nama']),
+            'parent_code' => parent_code(trim((string) $row['kode'])),
             'updated_by' => User::first()->id,
             'updated_at' => now(),
         ]);

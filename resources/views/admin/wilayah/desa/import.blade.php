@@ -45,6 +45,16 @@
                                 </div>
                             </div>
                         </div>
+
+                        <div class="form-group">
+                            <label for="InputLampiran">Berkas Lampiran <small class="text-muted">(opsional; <span class="required">wajib</span> jika impor mengubah nama atau menambah desa baru)</small></label>
+                            <div class="custom-file">
+                                <input type="file" name="lampiran" class="custom-file-input" id="InputLampiran"
+                                    accept=".pdf,.jpg,.jpeg,.png">
+                                <label class="custom-file-label" for="InputLampiran">Pilih Berkas</label>
+                            </div>
+                            <small class="form-text text-muted">PDF, JPG, atau PNG. Maksimal 5 MB. Berkas ini dicatat sebagai dasar hukum di riwayat setiap desa yang diubah atau ditambahkan.</small>
+                        </div>
                     </div>
 
                     <div class="card-footer">

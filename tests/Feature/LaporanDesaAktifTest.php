@@ -81,7 +81,9 @@ class LaporanDesaAktifTest extends TestCase
         $desa = Desa::factory()->create([
             'nama_desa' => 'DesaTestInaktif_' . uniqid(),
             'updated_at' => now()->subDays(35),
+            // Factory mengisi tgl_akses_hosting acak (1 tahun terakhir); set eksplisit supaya tidak ikut menjadi "akses terbaru"
             'tgl_akses_lokal' => now()->subDays(35),
+            'tgl_akses_hosting' => now()->subDays(35),
         ]);
 
         $response = $this->actingAs($this->user)
