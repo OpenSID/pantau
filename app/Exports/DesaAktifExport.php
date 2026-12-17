@@ -6,8 +6,9 @@ use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
 
-class DesaAktifExport implements FromCollection, ShouldAutoSize, WithHeadings
+class DesaAktifExport implements FromCollection, ShouldAutoSize, WithHeadings, WithStrictNullComparison
 {
     protected $data;
 

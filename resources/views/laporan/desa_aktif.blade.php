@@ -24,8 +24,6 @@
                                 aria-expanded="false" aria-controls="collapse-filter">
                                 <i class="fas fa-filter"></i>
                             </a>
-                        </div>
-                        <div class="col-sm-9 text-right">
                             <a class="btn btn-sm btn-success" id="btn-export" role="button" href="#">
                                 <i class="fas fa-file-excel"></i> Excel
                             </a>

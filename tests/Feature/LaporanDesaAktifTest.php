@@ -398,6 +398,31 @@ class LaporanDesaAktifTest extends TestCase
         });
     }
 
+    public function test_export_excel_menampilkan_angka_nol()
+    {
+        // Maatwebsite melewati nilai 0 tanpa WithStrictNullComparison; tes ini membaca isi file untuk memastikan 0 tercetak.
+        $data = collect([(object) [
+            'nama_desa' => 'DesaNol',
+            'akses_count' => 0,
+            'jml_surat_tte' => 0,
+            'jml_mandiri' => 0,
+            'jml_artikel' => 0,
+            'jml_dokumen' => 0,
+            'tgl_akses' => null,
+        ]]);
+
+        $raw = Excel::raw(new DesaAktifExport($data), \Maatwebsite\Excel\Excel::XLSX);
+        $path = tempnam(sys_get_temp_dir(), 'desa-aktif').'.xlsx';
+        file_put_contents($path, $raw);
+
+        $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path)->getActiveSheet();
+        unlink($path);
+
+        foreach (['C', 'D', 'E', 'F', 'G', 'I'] as $kolom) {
+            $this->assertSame(0, $sheet->getCell($kolom.'2')->getValue(), "Kolom {$kolom} harus berisi 0");
+        }
+    }
+
     public function test_export_excel_mengikuti_urutan_tabel()
     {
         Excel::fake();
