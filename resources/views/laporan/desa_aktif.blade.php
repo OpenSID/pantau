@@ -24,6 +24,9 @@
                                 aria-expanded="false" aria-controls="collapse-filter">
                                 <i class="fas fa-filter"></i>
                             </a>
+                            <a class="btn btn-sm btn-success" id="btn-export" role="button" href="#">
+                                <i class="fas fa-file-excel"></i> Excel
+                            </a>
                         </div>
                     </div>
                 </div>
@@ -108,7 +111,10 @@
 
                 ajax: {
                     url: `{{ url('laporan/desa-aktif') }}`,
-                    method: 'get',
+                    type: 'POST',
+                    headers: {
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                    },
                     data: function(data) {
                         data.kode_provinsi = $('#provinsi').val() ? $('#provinsi').val() : params.get(
                             'kode_provinsi');
@@ -184,6 +190,15 @@
             $('#tte').val('empty').change();
 
             desa.ajax.reload();
+        });
+
+        // Export memakai parameter request terakhir tabel (filter, Cari, urutan) dan mengunduh semua baris.
+        $('#btn-export').on('click', function(e) {
+            e.preventDefault();
+            const query = $.param($.extend(true, {}, desa.ajax.params(), {
+                excel: 1
+            }));
+            window.location.href = `{{ url('laporan/desa-aktif') }}?` + query;
         });
     </script>
 @endsection

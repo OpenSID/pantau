@@ -39,7 +39,7 @@ class PbbController extends Controller
     public function kecamatan(Request $request)
     {
         if ($request->excel) {
-            $paramDatatable = json_decode($request->get('params'), 1);
+            $paramDatatable = json_decode(($request->query('params') ?? $request->post('params')), 1);
             $request->merge($paramDatatable);
         }
 
@@ -77,12 +77,7 @@ class PbbController extends Controller
         ];
         $listVersi = $this->getListVersion();
         if ($request->ajax()) {
-            return DataTables::of(Pbb::wilayahkhusus()->with(['childKecamatan' => function ($r) {
-                $r->select('kode_kabupaten', 'kode_kecamatan');
-            }])->kabupaten($request)->get())
-                ->addColumn('jumlah', function ($data) {
-                    return $data->childKecamatan->count();
-                })
+            return DataTables::of(Pbb::wilayahkhusus()->kabupaten($request))
                 ->make(true);
         }
 

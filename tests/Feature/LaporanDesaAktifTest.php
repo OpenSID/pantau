@@ -2,11 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Exports\DesaAktifExport;
 use App\Models\Akses;
 use App\Models\Desa;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Maatwebsite\Excel\Facades\Excel;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class LaporanDesaAktifTest extends TestCase
@@ -81,7 +84,9 @@ class LaporanDesaAktifTest extends TestCase
         $desa = Desa::factory()->create([
             'nama_desa' => 'DesaTestInaktif_' . uniqid(),
             'updated_at' => now()->subDays(35),
+            // Factory mengisi tgl_akses_hosting acak (1 tahun terakhir); set eksplisit supaya tidak ikut menjadi "akses terbaru"
             'tgl_akses_lokal' => now()->subDays(35),
+            'tgl_akses_hosting' => now()->subDays(35),
         ]);
 
         $response = $this->actingAs($this->user)
@@ -197,19 +202,24 @@ class LaporanDesaAktifTest extends TestCase
     {
         $suffix = uniqid();
 
+        // Tanggal patokan diambil dari MySQL (DATE(now()) di sisi DB), bukan dari PHP,
+        // karena zona waktu PHP dan MySQL bisa berbeda satu hari di sekitar tengah malam.
+        $hariIniDb = Carbon::parse(DB::selectOne('SELECT DATE(now()) AS tgl')->tgl);
+
         $desaHari29 = Desa::factory()->create([
             'nama_desa' => 'DesaHari29_' . $suffix,
             'tgl_akses_lokal' => null,
-            'tgl_akses_hosting' => now()->subDays(29)->setTime(12, 0),
+            'tgl_akses_hosting' => $hariIniDb->copy()->subDays(29)->setTime(12, 0),
         ]);
 
         $desaHari30 = Desa::factory()->create([
             'nama_desa' => 'DesaHari30_' . $suffix,
             'tgl_akses_lokal' => null,
-            'tgl_akses_hosting' => now()->subDays(30)->setTime(12, 0),
+            'tgl_akses_hosting' => $hariIniDb->copy()->subDays(30)->setTime(12, 0),
         ]);
 
-        $names = $this->namaDesaAktif();
+        // Tanpa filter, endpoint menampilkan semua desa; batas 1 bulan ada di akses=6.
+        $names = $this->namaDesaAktif('akses=6');
 
         $this->assertContains($desaHari29->nama_desa, $names);
         $this->assertNotContains($desaHari30->nama_desa, $names);
@@ -291,5 +301,241 @@ class LaporanDesaAktifTest extends TestCase
         $desaData = collect($response->json('data'))->firstWhere('nama_desa', $desa->nama_desa);
         $this->assertNotNull($desaData);
         $this->assertEquals(1, $desaData['akses_count']);
+    }
+
+    /**
+     * Parameter DataTables yang dikirim tabel Desa Aktif saat tombol Excel diklik.
+     */
+    private function paramsExportExcel(string $cari = '', array $extra = []): array
+    {
+        $kolom = ['DT_RowIndex', 'nama_desa', 'akses_count', 'akses_count', 'jml_surat_tte', 'jml_mandiri', 'jml_artikel', 'jml_mutasi_penduduk', 'jml_dokumen', 'tgl_akses'];
+
+        return array_merge([
+            'excel' => 1,
+            'columns' => collect($kolom)->values()->map(fn ($data, $i) => [
+                'data' => $data,
+                'name' => $data,
+                'searchable' => $data === 'nama_desa' ? 'true' : 'false',
+                'orderable' => $data === 'DT_RowIndex' ? 'false' : 'true',
+            ])->all(),
+            'search' => ['value' => $cari, 'regex' => 'false'],
+            'order' => [['column' => 2, 'dir' => 'desc']],
+        ], $extra);
+    }
+
+    public function test_tombol_export_excel_mengunduh_file_dengan_kolom_tabel()
+    {
+        Excel::fake();
+
+        $this->actingAs($this->user)
+            ->get('/laporan/desa-aktif?'.http_build_query($this->paramsExportExcel()))
+            ->assertOk();
+
+        Excel::assertDownloaded('Desa-Aktif-OpenSID.xlsx', function (DesaAktifExport $export) {
+            return $export->headings() === [
+                'No',
+                'Desa',
+                'Akses Publik selama 30 hari',
+                'Akses Admin selama 30 hari',
+                'Total Surat Tercetak',
+                'Jumlah Pengguna Layanan Mandiri',
+                'Jumlah Artikel',
+                'Jumlah Mutasi Penduduk',
+                'Jumlah Dokumen',
+                'Akses Terakhir',
+            ];
+        });
+    }
+
+    public function test_export_excel_mengikuti_filter_dan_kata_kunci_cari()
+    {
+        Excel::fake();
+
+        $kunci = 'ExportCari_'.uniqid();
+
+        Desa::factory()->create([
+            'nama_desa' => $kunci.'_Jawa',
+            'kode_provinsi' => '99',
+            'updated_at' => now(),
+            'tgl_akses_lokal' => now()->subDays(3),
+        ]);
+        Desa::factory()->create([
+            'nama_desa' => $kunci.'_Sumatra',
+            'kode_provinsi' => '98',
+            'updated_at' => now(),
+            'tgl_akses_lokal' => now()->subDays(3),
+        ]);
+        Desa::factory()->create([
+            'nama_desa' => 'DesaLainTanpaKunci_'.uniqid(),
+            'kode_provinsi' => '99',
+            'updated_at' => now(),
+            'tgl_akses_lokal' => now()->subDays(3),
+        ]);
+
+        $this->actingAs($this->user)
+            ->get('/laporan/desa-aktif?'.http_build_query($this->paramsExportExcel($kunci, ['kode_provinsi' => '99'])))
+            ->assertOk();
+
+        Excel::assertDownloaded('Desa-Aktif-OpenSID.xlsx', function (DesaAktifExport $export) use ($kunci) {
+            $desa = $export->collection()->pluck(1)->all();
+
+            return $desa === [$kunci.'_Jawa'];
+        });
+    }
+
+    public function test_export_excel_berisi_semua_baris_bukan_hanya_satu_halaman()
+    {
+        Excel::fake();
+
+        $kunci = 'ExportSemua_'.uniqid();
+        foreach (range(1, 3) as $i) {
+            Desa::factory()->create([
+                'nama_desa' => $kunci.'_'.$i,
+                'updated_at' => now(),
+                'tgl_akses_lokal' => now()->subDays(3),
+            ]);
+        }
+
+        // Tabel menampilkan 1 baris per halaman; export harus tetap memuat ketiganya.
+        $this->actingAs($this->user)
+            ->get('/laporan/desa-aktif?'.http_build_query($this->paramsExportExcel($kunci, ['length' => 1, 'start' => 0])))
+            ->assertOk();
+
+        Excel::assertDownloaded('Desa-Aktif-OpenSID.xlsx', function (DesaAktifExport $export) use ($kunci) {
+            return $export->collection()->count() === 3;
+        });
+    }
+
+    public function test_export_excel_menampilkan_angka_nol()
+    {
+        // Maatwebsite melewati nilai 0 tanpa WithStrictNullComparison; tes ini membaca isi file untuk memastikan 0 tercetak.
+        $data = collect([(object) [
+            'nama_desa' => 'DesaNol',
+            'akses_count' => 0,
+            'jml_surat_tte' => 0,
+            'jml_mandiri' => 0,
+            'jml_artikel' => 0,
+            'jml_dokumen' => 0,
+            'tgl_akses' => null,
+        ]]);
+
+        $raw = Excel::raw(new DesaAktifExport($data), \Maatwebsite\Excel\Excel::XLSX);
+        $path = tempnam(sys_get_temp_dir(), 'desa-aktif').'.xlsx';
+        file_put_contents($path, $raw);
+
+        $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($path)->getActiveSheet();
+        unlink($path);
+
+        foreach (['C', 'D', 'E', 'F', 'G', 'I'] as $kolom) {
+            $this->assertSame(0, $sheet->getCell($kolom.'2')->getValue(), "Kolom {$kolom} harus berisi 0");
+        }
+    }
+
+    public function test_export_excel_mengikuti_urutan_tabel()
+    {
+        Excel::fake();
+
+        $kunci = 'ExportUrut_'.uniqid();
+        foreach (['B', 'C', 'A'] as $huruf) {
+            Desa::factory()->create([
+                'nama_desa' => $kunci.'_'.$huruf,
+                'updated_at' => now(),
+                'tgl_akses_lokal' => now()->subDays(3),
+            ]);
+        }
+
+        // Kolom 1 (Desa) diurutkan naik, seperti klik header pada tabel.
+        $params = $this->paramsExportExcel($kunci, ['order' => [['column' => 1, 'dir' => 'asc']]]);
+
+        $this->actingAs($this->user)
+            ->get('/laporan/desa-aktif?'.http_build_query($params))
+            ->assertOk();
+
+        Excel::assertDownloaded('Desa-Aktif-OpenSID.xlsx', function (DesaAktifExport $export) use ($kunci) {
+            return $export->collection()->pluck(1)->all() === [$kunci.'_A', $kunci.'_B', $kunci.'_C'];
+        });
+    }
+
+    public function test_rincian_hanya_offline_sama_dengan_kartu_dashboard()
+    {
+        $suffix = uniqid();
+
+        // Offline (tanpa versi hosting), diakses lokal 10 hari lalu: masuk
+        $offlineLokal = Desa::factory()->create([
+            'nama_desa' => 'DesaOfflineLokal_'.$suffix,
+            'versi_lokal' => '2612.0.0',
+            'versi_hosting' => null,
+            'tgl_akses_lokal' => now()->subDays(10),
+            'tgl_akses_hosting' => null,
+            'jenis' => 1,
+        ]);
+
+        // Offline, akses lokal 40 hari lalu tetapi akses hosting 3 hari lalu: tetap aktif, masuk
+        $offlineHosting = Desa::factory()->create([
+            'nama_desa' => 'DesaOfflineHosting_'.$suffix,
+            'versi_lokal' => '2612.0.0',
+            'versi_hosting' => null,
+            'tgl_akses_lokal' => now()->subDays(40),
+            'tgl_akses_hosting' => now()->subDays(3),
+            'jenis' => 1,
+        ]);
+
+        // Offline, tidak diakses dalam 30 hari: tidak masuk
+        $offlineLama = Desa::factory()->create([
+            'nama_desa' => 'DesaOfflineLama_'.$suffix,
+            'versi_lokal' => '2612.0.0',
+            'versi_hosting' => null,
+            'tgl_akses_lokal' => now()->subDays(40),
+            'tgl_akses_hosting' => null,
+            'jenis' => 1,
+        ]);
+
+        $kartu = (int) Desa::jumlahDesa()->first()->desa_offline;
+
+        $response = $this->actingAs($this->user)
+            ->get('/laporan/desa?status=2&akses=6&length=-1', [
+                'X-Requested-With' => 'XMLHttpRequest',
+            ]);
+
+        $response->assertStatus(200);
+        $this->assertSame($kartu, (int) $response->json('recordsFiltered'));
+
+        $names = collect($response->json('data'))->pluck('nama_desa')->toArray();
+        $this->assertContains($offlineLokal->nama_desa, $names);
+        $this->assertContains($offlineHosting->nama_desa, $names);
+        $this->assertNotContains($offlineLama->nama_desa, $names);
+    }
+    
+    public function test_laporan_desa_aktif_ajax_bisa_diakses_dengan_method_post()
+    {
+        Desa::factory()->create([
+            'nama_desa' => 'DesaPostAktif_'.uniqid(),
+            'updated_at' => now(),
+            'tgl_akses_lokal' => now()->subDays(3),
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->post('/laporan/desa-aktif', ['draw' => 1, 'start' => 0, 'length' => 10, 'akses' => '4'], [
+                'X-Requested-With' => 'XMLHttpRequest',
+                'Accept' => 'application/json',
+            ]);
+
+        $response->assertStatus(200);
+        $response->assertJsonStructure([
+            'draw',
+            'recordsTotal',
+            'recordsFiltered',
+            'data',
+        ]);
+    }
+
+    public function test_guest_tidak_bisa_mengakses_laporan_desa_aktif()
+    {
+        $response = $this->post('/laporan/desa-aktif', ['draw' => 1, 'start' => 0, 'length' => 10], [
+            'X-Requested-With' => 'XMLHttpRequest',
+            'Accept' => 'application/json',
+        ]);
+
+        $response->assertStatus(401);
     }
 }
