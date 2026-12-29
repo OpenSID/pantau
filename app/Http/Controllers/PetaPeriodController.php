@@ -12,7 +12,7 @@ class PetaPeriodController extends Controller
     public function index(Request $request)
     {
         if ($request->ajax()) {
-            $period = $request->get('period') ?? Carbon::now()->format('Y-m-d').' - '.Carbon::now()->format('Y-m-d');
+            $period = ($request->query('period') ?? $request->post('period')) ?? Carbon::now()->format('Y-m-d').' - '.Carbon::now()->format('Y-m-d');
             $tanggalAwal = explode(' - ', $period)[0];
             $tanggalAkhir = explode(' - ', $period)[1];
 

@@ -10,8 +10,8 @@ class AdatController extends Controller
 {
     public function index(Request $request)
     {
-        $kodeProv = $request->get('kode_prov');
-        $search = $request->get('q');
+        $kodeProv = ($request->query('kode_prov') ?? $request->post('kode_prov'));
+        $search = ($request->query('q') ?? $request->post('q'));
         $suku = WilayahAdat::selectRaw('id, name, name as text')
             ->when($kodeProv, static fn ($q) => $q->whereRelation('region', 'region_code', $kodeProv))
             ->when($search, static fn ($q) => $q->where('name', 'like', "%{$search}%"))
