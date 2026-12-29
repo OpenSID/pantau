@@ -5,12 +5,13 @@ namespace Tests\Feature;
 use Tests\TestCase;
 use App\Models\User;
 use App\Models\Pbb;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Foundation\Testing\WithFaker;
 use Carbon\Carbon;
 
 class PenggunaAktifPbbTest extends TestCase
 {
-    use WithFaker;
+    use DatabaseTransactions, WithFaker;
 
     /**
      * Test halaman pengguna aktif PBB dapat diakses oleh user yang sudah login.

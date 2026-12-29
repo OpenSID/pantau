@@ -73,7 +73,7 @@ class DefinisiStatusServerTest extends TestCase
             ->whereRaw("greatest(coalesce(tgl_akses_lokal, '1970-01-01 00:00:00'), coalesce(tgl_akses_hosting, '1970-01-01 00:00:00')) >= {$aktifSejak}")
             ->count();
         $aktifOffline = Desa::hostingOffline()
-            ->whereRaw("coalesce(tgl_akses_lokal, '1970-01-01 00:00:00') >= {$aktifSejak}")
+            ->whereRaw("greatest(coalesce(tgl_akses_lokal, '1970-01-01 00:00:00'), coalesce(tgl_akses_hosting, '1970-01-01 00:00:00')) >= {$aktifSejak}")
             ->count();
 
         $this->assertSame($aktifOnline, (int) $jumlah->desa_online);

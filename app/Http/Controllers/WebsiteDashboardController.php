@@ -50,13 +50,13 @@ class WebsiteDashboardController extends Controller
 
     public function summary(Request $request)
     {
-        $period = $request->get('period') ?? Carbon::now()->format('Y-m-d').' - '.Carbon::now()->format('Y-m-d');
+        $period = ($request->query('period') ?? $request->post('period')) ?? Carbon::now()->format('Y-m-d').' - '.Carbon::now()->format('Y-m-d');
         [
             'kode_provinsi' => $provinsi,
             'kode_kabupaten' => $kabupaten,
             'kode_kecamatan' => $kecamatan,
         ] = $this->wilayahParams($request);
-        $versiOpensid = $request->get('versi_opensid');
+        $versiOpensid = ($request->query('versi_opensid') ?? $request->post('versi_opensid'));
         $summary = Desa::selectRaw('count(distinct kode_desa) as desa, count(distinct kode_kecamatan) as kecamatan, count(distinct kode_kabupaten) as kabupaten, count(distinct kode_provinsi) as provinsi');
         $summarySebelumnya = Desa::selectRaw('count(distinct kode_desa) as desa, count(distinct kode_kecamatan) as kecamatan, count(distinct kode_kabupaten) as kabupaten, count(distinct kode_provinsi) as provinsi');
 
@@ -171,7 +171,7 @@ class WebsiteDashboardController extends Controller
 
     public function chartUsage(Request $request, $data = false)
     {
-        $period = $request->get('period') ?? Carbon::now()->format('Y-m-d').' - '.Carbon::now()->format('Y-m-d');
+        $period = ($request->query('period') ?? $request->post('period')) ?? Carbon::now()->format('Y-m-d').' - '.Carbon::now()->format('Y-m-d');
         [
             'kode_provinsi' => $provinsi,
             'kode_kabupaten' => $kabupaten,
@@ -292,7 +292,7 @@ class WebsiteDashboardController extends Controller
 
     public function summaryAktif(Request $request, $data = false)
     {
-        $period = $request->get('period') ?? Carbon::now()->format('Y-m-d').' - '.Carbon::now()->format('Y-m-d');
+        $period = ($request->query('period') ?? $request->post('period')) ?? Carbon::now()->format('Y-m-d').' - '.Carbon::now()->format('Y-m-d');
         [$tanggalAwal, $tanggalAkhir] = explode(' - ', $period);
         $wilayah = $this->wilayahParams($request);
         $filter = new Request($wilayah);
@@ -339,9 +339,9 @@ class WebsiteDashboardController extends Controller
     private function wilayahParams(Request $request): array
     {
         $params = [
-            'kode_provinsi' => $request->get('kode_provinsi') ?: $request->get('provinsi'),
-            'kode_kabupaten' => $request->get('kode_kabupaten') ?: $request->get('kabupaten'),
-            'kode_kecamatan' => $request->get('kode_kecamatan') ?: $request->get('kecamatan'),
+            'kode_provinsi' => ($request->query('kode_provinsi') ?? $request->post('kode_provinsi')) ?: ($request->query('provinsi') ?? $request->post('provinsi')),
+            'kode_kabupaten' => ($request->query('kode_kabupaten') ?? $request->post('kode_kabupaten')) ?: ($request->query('kabupaten') ?? $request->post('kabupaten')),
+            'kode_kecamatan' => ($request->query('kode_kecamatan') ?? $request->post('kode_kecamatan')) ?: ($request->query('kecamatan') ?? $request->post('kecamatan')),
         ];
 
         $validator = Validator::make($params, [

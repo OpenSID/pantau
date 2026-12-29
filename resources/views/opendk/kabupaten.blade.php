@@ -99,7 +99,9 @@
             {
                 orderable: false,
                 data: function (data) {
-                        return `<a target="_blank" href="{{ url('opendk/kecamatan') }}?kode_provinsi=${data.kode_provinsi}&kode_kabupaten=${data.kode_kabupaten}">${data.jumlah}</a>`
+                        const akses = encodeURIComponent($('#akses_opendk').val() || '');
+                        const versi = encodeURIComponent($('#versi_opendk').val() || '');
+                        return `<a target="_blank" href="{{ url('opendk/kecamatan') }}?kode_provinsi=${encodeURIComponent(data.kode_provinsi)}&kode_kabupaten=${encodeURIComponent(data.kode_kabupaten)}&akses_opendk=${akses}&versi_opendk=${versi}">${data.jumlah}</a>`
                     },
             },
 
