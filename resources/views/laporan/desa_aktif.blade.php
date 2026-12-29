@@ -5,7 +5,7 @@
 
 @section('content_header')
     <h1>
-        Desa OpenSID<small class="font-weight-light ml-1 text-md font-weight-bold">(Desa Aktif OpenSID) @if ($provinsi = session('provinsi'))
+        Desa OpenSID<small class="font-weight-light ml-1 text-md font-weight-bold">(Desa Aktif OpenSID dalam 30 hari terakhir) @if ($provinsi = session('provinsi'))
                 {{ "| {$provinsi->nama_prov}" }}
             @endif
         </small></h1>
@@ -30,7 +30,7 @@
                 <div class="card-body">
                     <div class="row">
                         <div class="col-md-12">
-                            @include('layouts.components.form_filter')
+                            @include('layouts.components.form_filter', ['labelAksesAktif' => true])
                         </div>
                     </div>
                     <div class="table-responsive">
@@ -46,6 +46,7 @@
                                     <th>Jumlah Artikel</th>
                                     <th>Jumlah Mutasi Penduduk</th>
                                     <th>Jumlah Dokumen</th>
+                                    <th>Akses Terakhir</th>
                                 </tr>
                             </thead>
                             <tbody></tbody>
@@ -90,6 +91,10 @@
                 $('#akses').val('5').change();
                 filter_open();
                 break;
+            case '6':
+                $('#akses').val('6').change();
+                filter_open();
+                break;
 
             default:
                 break;
@@ -127,13 +132,16 @@
                     data: 'nama_desa'
                 },
                 {
-                    data: 'akses_count'
+                    data: 'akses_count',
+                    searchable: false
                 },
                 {
-                    data: 'akses_count'
+                    data: 'akses_count',
+                    searchable: false
                 },
                 {
-                    data: 'jml_surat_tte'
+                    data: 'jml_surat_tte',
+                    searchable: false
                 },
                 {
                     data: 'jml_mandiri',
@@ -151,6 +159,11 @@
                 {
                     data: 'jml_dokumen',
                     searchable: false,
+                },
+                {
+                    data: 'tgl_akses',
+                    searchable: false,
+                    defaultContent: '-'
                 } ],
             order: [
                 [2, 'desc']
