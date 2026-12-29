@@ -79,7 +79,7 @@ class KelolaDesaDashboardController extends Controller
     public function install_baru(Request $request)
     {
         if ($request->ajax()) {
-            $period = $request->get('period') ?? Carbon::now()->subDays(7)->format('Y-m-d').' - '.Carbon::now()->format('Y-m-d');
+            $period = ($request->query('period') ?? $request->post('period')) ?? Carbon::now()->subDays(7)->format('Y-m-d').' - '.Carbon::now()->format('Y-m-d');
             $fillters = [
                 'kode_provinsi' => $request->kode_provinsi,
                 'kode_kabupaten' => $request->kode_kabupaten,
@@ -102,9 +102,9 @@ class KelolaDesaDashboardController extends Controller
 
     public function summary(Request $request)
     {
-        $provinsi = $request->get('provinsi');
-        $kabupaten = $request->get('kabupaten');
-        $kecamatan = $request->get('kecamatan');
+        $provinsi = ($request->query('provinsi') ?? $request->post('provinsi'));
+        $kabupaten = ($request->query('kabupaten') ?? $request->post('kabupaten'));
+        $kecamatan = ($request->query('kecamatan') ?? $request->post('kecamatan'));
 
         $summary = Desa::selectRaw('count(distinct kode_desa) as desa, count(distinct kode_kecamatan) as kecamatan, count(distinct kode_kabupaten) as kabupaten, count(distinct kode_provinsi) as provinsi')
             ->whereIn('kode_desa', function ($q) use ($request) {
