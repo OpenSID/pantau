@@ -21,13 +21,13 @@ class PengaturanAplikasiController extends Controller
     public function store(PengaturanAplikasiRequest $request)
     {
         try {
-            if (! $request->get('wilayah_khusus')) {
+            if (! ($request->query('wilayah_khusus') ?? $request->post('wilayah_khusus'))) {
                 $request->merge(['wilayah_khusus' => '[]']);
             }
-            if (! $request->get('abaikan_domain_opendk')) {
+            if (! ($request->query('abaikan_domain_opendk') ?? $request->post('abaikan_domain_opendk'))) {
                 $request->merge(['abaikan_domain_opendk' => null]);
             }
-            if (! $request->get('abaikan_domain_opensid')) {
+            if (! ($request->query('abaikan_domain_opensid') ?? $request->post('abaikan_domain_opensid'))) {
                 $request->merge(['abaikan_domain_opensid' => null]);
             }
             foreach ($request->all() as $key => $value) {
@@ -68,8 +68,8 @@ class PengaturanAplikasiController extends Controller
             }
 
             Cache::forever('pantau_wilayah_khusus', $wilayahKhusus);
-            Cache::forever('token_bot_telegram', $request->get('token_bot_telegram'));
-            Cache::forever('id_telegram', $request->get('id_telegram'));
+            Cache::forever('token_bot_telegram', ($request->query('token_bot_telegram') ?? $request->post('token_bot_telegram')));
+            Cache::forever('id_telegram', ($request->query('id_telegram') ?? $request->post('id_telegram')));
         } catch (\Throwable $th) {
             return back()->with('error', 'Data gagal diubah');
         }
