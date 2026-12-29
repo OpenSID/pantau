@@ -31,7 +31,7 @@
                         </div>
                     </div>
                 </div>
-                <form method="POST" action="{{ route('desa.store') }}">
+                <form method="POST" enctype="multipart/form-data" action="{{ route('desa.store') }}">
                     <div class="card-body">
                         @method('POST')
                         @csrf
@@ -107,16 +107,17 @@
                                 <textarea id="keterangan" name="keterangan" class="form-control" placeholder="Keterangan" maxlength="250" rows="5"></textarea>
                             </div>
                         </div>
+                        @include('admin.wilayah.desa._lampiran', ['wajibLampiran' => false])
                     </div>
 
-                    <div class="card-footer">
+                    <div class="card-footer" style="position: sticky; bottom: 60px; z-index: 10; background: #fff; box-shadow: 0 -2px 6px rgba(0,0,0,.08);">
                         <div class="row">
                             <div class="col-6">
-                                <button type="reset" class="btn btn-sm btn-danger btn-block"><i class="fas fa-times"></i>
+                                <button type="reset" class="btn btn-danger btn-block"><i class="fas fa-times"></i>
                                     &ensp;Batal</button>
                             </div>
                             <div class="col-6">
-                                <button class="btn btn-sm btn-success btn-block float-right"><i class="fas fa-save"></i>
+                                <button class="btn btn-success btn-block float-right"><i class="fas fa-save"></i>
                                     &ensp;Simpan</button>
                             </div>
                         </div>
