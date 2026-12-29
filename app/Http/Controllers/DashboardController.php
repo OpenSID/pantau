@@ -10,6 +10,7 @@ use App\Models\Pbb;
 use App\Models\PengaturanAplikasi;
 use App\Models\TrackKeloladesa;
 use App\Models\TrackMobile;
+use App\Services\PetaDesaService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
@@ -39,7 +40,7 @@ class DashboardController extends Controller
                 'akhir_backup' => $pengaturanAplikasi['akhir_backup'],
                 'waktu_backup' => $pengaturanAplikasi['waktu_backup'],
                 'info' => 'Peringatan !!!',
-                'isi' => 'Gagal Backup Otomatis ke Cloud Storage pada tanggal '.Carbon::createFromFormat('Y-m-d', $pengaturanAplikasi['akhir_backup'])->addDays($pengaturanAplikasi['waktu_backup'])->format('Y-m-d'),
+                'isi' => 'Gagal Backup Otomatis ke Cloud Storage pada tanggal '.Carbon::createFromFormat('Y-m-d', $pengaturanAplikasi['akhir_backup'])->addDays((int) $pengaturanAplikasi['waktu_backup'])->format('Y-m-d'),
             ],
         ]);
     }
@@ -62,23 +63,37 @@ class DashboardController extends Controller
     public function datatableSemuaDesa(Request $request)
     {
         if ($request->excel) {
+            // Export Excel hanya untuk user yang sudah login
+            if (! auth()->check()) {
+                abort(403, 'Unauthorized');
+            }
             $paramDatatable = json_decode($request->get('params'), 1);
             $request->merge($paramDatatable);
         }
 
         $filters = [
-            'kode_provinsi' => $request->kode_provinsi,
+            'kode_provinsi'  => $request->kode_provinsi,
             'kode_kabupaten' => $request->kode_kabupaten,
             'kode_kecamatan' => $request->kode_kecamatan,
-            'status' => $request->status,
-            'akses' => $request->akses,
-            'tte' => $request->tte,
-            'versi_lokal' => '',
-            'versi_hosting' => '',
+            'status'         => $request->status,
+            'akses'          => $request->akses,
+            'tte'            => $request->tte,
+            'versi_lokal'    => '',
+            'versi_hosting'  => '',
+            'kode_desa'      => $request->kode_desa,
+            'domain'         => $request->domain,
+            'jumlah_domain'  => $request->jumlah_domain,
+            'punya_riwayat'  => $request->punya_riwayat,
         ];
 
         if ($request->ajax() || $request->excel) {
-            $query = DataTables::of($this->desa->fillter($filters)->semuaDesa());
+            // Pilih scope berdasarkan status autentikasi
+            // Auth: kolom lebih lengkap (+url_hosting), Publik: hanya kolom aman tanpa PII
+            $queryBuilder = auth()->check()
+                ? $this->desa->fillter($filters)->semuaDesaAuth()
+                : $this->desa->fillter($filters)->semuaDesaPublik();
+
+            $query = DataTables::of($queryBuilder);
 
             if ($request->excel) {
                 $query->filtering();
@@ -233,6 +248,11 @@ class DashboardController extends Controller
 
     public function datatablePenggunaLayanandesa(Request $request)
     {
+        $maxLength = auth()->check() ? 100 : 25;
+        if ($request->has('length') && (int) $request->length > $maxLength) {
+            $request->merge(['length' => $maxLength]);
+        }
+
         $fillters = [
             'kode_provinsi' => $request->kode_provinsi,
             'kode_kabupaten' => $request->kode_kabupaten,
@@ -254,6 +274,8 @@ class DashboardController extends Controller
             return DataTables::of($desa)
                 ->addIndexColumn() // Menambahkan kolom indeks
                 ->escapeColumns([])
+                ->editColumn('tgl_akses', static fn ($q) => $q->updated_at ? Carbon::parse($q->updated_at)->translatedFormat('j F Y H:i:s') : '')
+                ->makeHidden(['id'])
                 ->make(true);
         }
 
@@ -262,6 +284,11 @@ class DashboardController extends Controller
 
     public function datatablePenggunaOpendk(Request $request)
     {
+        $maxLength = auth()->check() ? 100 : 25;
+        if ($request->has('length') && (int) $request->length > $maxLength) {
+            $request->merge(['length' => $maxLength]);
+        }
+
         $fillters = [
             'kode_provinsi' => $request->kode_provinsi,
             'kode_kabupaten' => $request->kode_kabupaten,
@@ -270,7 +297,10 @@ class DashboardController extends Controller
         ];
 
         if ($request->ajax()) {
-            $desa = Opendk::filter($fillters)->orderBY('created_at', 'desc')->get()
+            $desa = Opendk::filter($fillters)
+                ->pengguna()
+                ->orderBy('created_at', 'desc')
+                ->get()
                 ->map(function ($item) {
                     $item->tanggal = formatDateTimeForHuman($item->created_at); // Misalnya formatDateTimeForHuman merupakan fungsi untuk mengubah format tanggal
                     $item->tanggal = '<span class="text-nowrap text-muted">'.$item->tanggal.'</span>'; // Menambahkan kelas Bootstrap
@@ -290,8 +320,15 @@ class DashboardController extends Controller
 
     public function datatablePenggunaPbb(Request $request)
     {
+        $maxLength = auth()->check() ? 100 : 25;
+        if ($request->has('length') && (int) $request->length > $maxLength) {
+            $request->merge(['length' => $maxLength]);
+        }
+
         if ($request->ajax()) {
-            $desa = Pbb::orderBY('created_at', 'desc')->get()
+            $desa = Pbb::pengguna()
+                ->orderBy('created_at', 'desc')
+                ->get()
                 ->map(function ($item) {
                     $item->tanggal = formatDateTimeForHuman($item->created_at); // Misalnya formatDateTimeForHuman merupakan fungsi untuk mengubah format tanggal
                     $item->tanggal = '<span class="text-nowrap text-muted">'.$item->tanggal.'</span>'; // Menambahkan kelas Bootstrap
@@ -310,6 +347,11 @@ class DashboardController extends Controller
 
     public function datatablePenggunaKeloladesa(Request $request)
     {
+        $maxLength = auth()->check() ? 100 : 25;
+        if ($request->has('length') && (int) $request->length > $maxLength) {
+            $request->merge(['length' => $maxLength]);
+        }
+
         $fillters = [
             'kode_provinsi' => $request->kode_provinsi,
             'kode_kabupaten' => $request->kode_kabupaten,
@@ -331,6 +373,8 @@ class DashboardController extends Controller
             return DataTables::of($desa)
                 ->addIndexColumn() // Menambahkan kolom indeks
                 ->escapeColumns([])
+                ->editColumn('tgl_akses', static fn ($q) => $q->updated_at ? Carbon::parse($q->updated_at)->translatedFormat('j F Y H:i:s') : '')
+                ->makeHidden(['id_device'])                
                 ->make(true);
         }
 
@@ -339,54 +383,31 @@ class DashboardController extends Controller
 
     public function dataPeta(Request $request)
     {
-        $markers = Desa::select(['lat', 'lng', 'alamat_kantor'])
+        // Peta publik menampilkan desa yang pertama kali terpasang (created_at) pada periode terpilih.
+        $markers = Desa::select(PetaDesaService::KOLOM)
             ->when($request->period ?? false, function ($subQuery) use ($request) {
                 $dates = explode(' - ', $request->period);
                 if (count($dates) === 2) {
-                    // Validasi jika tanggal awal dan akhir berbeda
-                    if ($dates[0] !== $dates[1]) {
-                        $subQuery->whereBetween('created_at', [$dates[0], $dates[1]]);
-                    } else {
-                        $subQuery->whereDate('created_at', '=', $dates[0]);
-                    }
+                    $subQuery->whereBetween('created_at', [trim($dates[0]).' 00:00:00', trim($dates[1]).' 23:59:59']);
                 }
             })
-            ->whereNotNullLatLng()
-            ->get()
-            ->map(function ($marker) {
-                return [
-                    'type' => 'Feature',
-                    'geometry' => [
-                        'type' => 'Point',
-                        'coordinates' => [
-                            (float) $marker->lng,
-                            (float) $marker->lat,
-                        ],
-                    ],
-                    'properties' => $this->properties($marker),
-                    'id' => $marker->id,
-                ];
-            });
+            ->koordinatValid()
+            ->get();
 
-        return response()->json([
-            'type' => 'FeatureCollection',
-            'features' => $markers,
-        ]);
-    }
-
-    public function properties(Desa $desa)
-    {
-        $alamat = $desa->alamat_kantor;
-
-        return [
-            'popupContent' => "{$alamat}",
-        ];
+        return response()->json(PetaDesaService::featureCollection($markers));
     }
 
     public function datatablePenggunaOpenkab(Request $request)
     {
+        $maxLength = auth()->check() ? 100 : 25;
+        if ($request->has('length') && (int) $request->length > $maxLength) {
+            $request->merge(['length' => $maxLength]);
+        }
+
         if ($request->ajax()) {
-            $desa = Openkab::orderBY('created_at', 'desc')->get()
+            $desa = Openkab::pengguna()
+                ->orderBy('created_at', 'desc')
+                ->get()
                 ->map(function ($item) {
                     $item->tanggal = formatDateTimeForHuman($item->created_at); // Misalnya formatDateTimeForHuman merupakan fungsi untuk mengubah format tanggal
                     $item->tanggal = '<span class="text-nowrap text-muted">'.$item->tanggal.'</span>'; // Menambahkan kelas Bootstrap
@@ -405,32 +426,50 @@ class DashboardController extends Controller
 
     public function datatablePenggunaOpensid(Request $request)
     {
+        // Batasi jumlah baris per request untuk mencegah dump massal data
+        // Auth: max 100 baris, Publik: max 25 baris
+        $maxLength = auth()->check() ? 100 : 25;
+        if ($request->has('length') && (int) $request->length > $maxLength) {
+            $request->merge(['length' => $maxLength]);
+        }
+
         $filters = [
-            'kode_provinsi' => $request->kode_provinsi,
+            'kode_provinsi'  => $request->kode_provinsi,
             'kode_kabupaten' => $request->kode_kabupaten,
             'kode_kecamatan' => $request->kode_kecamatan,
-            'status' => $request->status,
-            'akses' => $request->akses,
-            'tte' => $request->tte,
-            'versi_lokal' => '',
-            'versi_hosting' => '',
+            'status'         => $request->status,
+            'akses'          => $request->akses,
+            'tte'            => $request->tte,
+            'versi_lokal'    => $request->versi_lokal,
+            'versi_hosting'  => $request->versi_hosting,            
+            'period'         => $request->period,
         ];
 
         if ($request->ajax()) {
-            return DataTables::of($this->desa->fillter($filters)->semuaDesa())
+            // Pilih scope berdasarkan status autentikasi
+            // Auth: kolom lebih lengkap (+url_hosting), Publik: hanya kolom aman tanpa PII
+            // Akses Terakhir = tanggal akses riil OpenSID (sama dengan /laporan/desa), bukan updated_at record Pantau
+            $query = (auth()->check()
+                ? $this->desa->fillter($filters)->semuaDesaAuth()
+                : $this->desa->fillter($filters)->semuaDesaPublik())
+                ->selectRaw("date_format(greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)), '%Y-%m-%d') as tgl_akses");
+
+            return DataTables::of($query)
                 ->editColumn('modul_tte', function ($item) {
                     if ($item->modul_tte == 0) {
                         return '<span class="badge badge-secondary">Tidak Aktif</span>';
                     } elseif ($item->modul_tte == 1) {
                         return '<span class="badge badge-success">Aktif</span>';
                     }
-                })->editColumn('tanggal', static fn ($item) => '<span class="text-nowrap text-muted">'.formatDateTimeForHuman($item->updated_at).'</span>')
-                ->addIndexColumn() // Menambahkan kolom indeks
+                })
+                ->editColumn('tanggal', static fn ($item) => $item->tgl_akses ? '<span class="text-nowrap text-muted">'.$item->tgl_akses.'</span>' : '')
+                ->orderColumn('tanggal', 'greatest(coalesce(tgl_akses_lokal, 0), coalesce(tgl_akses_hosting, 0)) $1')
+                ->addIndexColumn()
                 ->escapeColumns()
                 ->rawColumns(['modul_tte', 'tanggal'])
                 ->make(true);
         }
 
-        abort(404); // Mengembalikan 404 jika bukan permintaan AJAX
+        abort(404);
     }
 }
