@@ -7,6 +7,7 @@ use App\Models\Desa;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class LaporanDesaAktifTest extends TestCase
@@ -197,19 +198,24 @@ class LaporanDesaAktifTest extends TestCase
     {
         $suffix = uniqid();
 
+        // Tanggal patokan diambil dari MySQL (DATE(now()) di sisi DB), bukan dari PHP,
+        // karena zona waktu PHP dan MySQL bisa berbeda satu hari di sekitar tengah malam.
+        $hariIniDb = Carbon::parse(DB::selectOne('SELECT DATE(now()) AS tgl')->tgl);
+
         $desaHari29 = Desa::factory()->create([
             'nama_desa' => 'DesaHari29_' . $suffix,
             'tgl_akses_lokal' => null,
-            'tgl_akses_hosting' => now()->subDays(29)->setTime(12, 0),
+            'tgl_akses_hosting' => $hariIniDb->copy()->subDays(29)->setTime(12, 0),
         ]);
 
         $desaHari30 = Desa::factory()->create([
             'nama_desa' => 'DesaHari30_' . $suffix,
             'tgl_akses_lokal' => null,
-            'tgl_akses_hosting' => now()->subDays(30)->setTime(12, 0),
+            'tgl_akses_hosting' => $hariIniDb->copy()->subDays(30)->setTime(12, 0),
         ]);
 
-        $names = $this->namaDesaAktif();
+        // Tanpa filter, endpoint menampilkan semua desa; batas 1 bulan ada di akses=6.
+        $names = $this->namaDesaAktif('akses=6');
 
         $this->assertContains($desaHari29->nama_desa, $names);
         $this->assertNotContains($desaHari30->nama_desa, $names);
