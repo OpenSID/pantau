@@ -19,6 +19,7 @@ Di rilis v2612.0.0 berisi perbaikan yang diminta Komunitas Open Desa.
 10. [#751](https://github.com/OpenSID/pantau/issues/751) Tetapkan Lestari sebagai Tema Pro dan samakan total tema bawaan dengan kartunya.
 11. [#657](https://github.com/OpenSID/pantau/issues/657) fix(laporan): desa aktif memakai POST dan wajib login.
 12. [#785](https://github.com/OpenSID/pantau/issues/785) fix(opendk): jumlah kabupaten ganda dan paging server-side.
+13. [#784](https://github.com/OpenSID/pantau/issues/784) fix(desa-baru): filter default 7 hari terakhir.
   
 
 #### Penyesuaian Teknis
