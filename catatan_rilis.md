@@ -22,6 +22,7 @@ Di rilis v2612.0.0 berisi perbaikan yang diminta Komunitas Open Desa.
 13. [#784](https://github.com/OpenSID/pantau/issues/784) fix(desa-baru): filter default 7 hari terakhir.
 14. [#783](https://github.com/OpenSID/pantau/issues/783) Fix: Rincian "Desa Aktif Hanya Offline" di dasbor sama dengan angka kartu.  
 15. [#786](https://github.com/OpenSID/pantau/issues/786) Fix: rekap PBB per kabupaten jumlah berlebih dan nama salah.
+16. [#795](https://github.com/OpenSID/pantau/issues/795) Feat: Tambah export Excel di halaman Desa Aktif (/laporan/desa-aktif).
 
 #### Penyesuaian Teknis
 
