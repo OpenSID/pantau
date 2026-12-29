@@ -77,12 +77,7 @@ class PbbController extends Controller
         ];
         $listVersi = $this->getListVersion();
         if ($request->ajax()) {
-            return DataTables::of(Pbb::wilayahkhusus()->with(['childKecamatan' => function ($r) {
-                $r->select('kode_kabupaten', 'kode_kecamatan');
-            }])->kabupaten($request)->get())
-                ->addColumn('jumlah', function ($data) {
-                    return $data->childKecamatan->count();
-                })
+            return DataTables::of(Pbb::wilayahkhusus()->kabupaten($request))
                 ->make(true);
         }
 

@@ -21,6 +21,7 @@ Di rilis v2612.0.0 berisi perbaikan yang diminta Komunitas Open Desa.
 12. [#785](https://github.com/OpenSID/pantau/issues/785) fix(opendk): jumlah kabupaten ganda dan paging server-side.
 13. [#784](https://github.com/OpenSID/pantau/issues/784) fix(desa-baru): filter default 7 hari terakhir.
 14. [#783](https://github.com/OpenSID/pantau/issues/783) Fix: Rincian "Desa Aktif Hanya Offline" di dasbor sama dengan angka kartu.  
+15. [#786](https://github.com/OpenSID/pantau/issues/786) Fix: rekap PBB per kabupaten jumlah berlebih dan nama salah.
 
 #### Penyesuaian Teknis
 
