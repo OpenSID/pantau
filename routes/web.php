@@ -32,6 +32,7 @@ use App\Http\Controllers\PenggunaAktifPbbController;
 use App\Http\Controllers\OpenKabDashboardController;
 use App\Http\Controllers\WebsiteDashboardController;
 use App\Http\Controllers\Admin\Wilayah\DesaController;
+use App\Http\Controllers\Admin\Wilayah\RiwayatDesaController;
 use App\Http\Controllers\KelolaDesaDashboardController;
 use App\Http\Controllers\LayananDesaDashboardController;
 use App\Http\Controllers\Admin\Wilayah\ProvinsiController;
@@ -157,7 +158,7 @@ Route::prefix('laporan')
         Route::get('kecamatan', [LaporanKecamatanController::class, 'index'])->name('laporan.kecamatan');
         Route::get('kecamatan/{kode_kecamatan}', [LaporanKecamatanController::class, 'detail'])->name('laporan.kecamatan.detail');
         Route::get('versi', [LaporanController::class, 'versi']);
-        Route::get('desa-aktif', [LaporanDesaAktifController::class, 'index']);
+        Route::match(['get', 'post'], 'desa-aktif', [LaporanDesaAktifController::class, 'index'])->middleware('auth');
         Route::get('tema', [LaporanTemaController::class, 'index']);
         Route::get('openkab', [LaporanOpenkabController::class, 'index']);
         Route::get('openkab/pengguna', [LaporanOpenkabController::class, 'pengguna'])->name('laporan.openkab.pengguna');
@@ -261,6 +262,8 @@ Route::middleware('auth')->group(function () {
     Route::get('desa/import', [DesaController::class, 'import'])->name('desa.import');
     Route::post('desa/proses-import', [DesaController::class, 'prosesImport'])->name('desa.proses-import');
     Route::get('desa/contoh-import', [DesaController::class, 'contohImport'])->name('desa.contoh-import');
+    Route::get('desa/{desa}/riwayat', [RiwayatDesaController::class, 'index'])->name('desa.riwayat');
+    Route::get('desa/{desa}/riwayat/{riwayat}/berkas', [RiwayatDesaController::class, 'download'])->name('desa.riwayat.berkas');
 
     // Pengguna
     Route::resource('akun-pengguna', PenggunaController::class);

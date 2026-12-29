@@ -7,6 +7,7 @@ use App\Models\Desa;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class LaporanDesaAktifTest extends TestCase
@@ -81,7 +82,9 @@ class LaporanDesaAktifTest extends TestCase
         $desa = Desa::factory()->create([
             'nama_desa' => 'DesaTestInaktif_' . uniqid(),
             'updated_at' => now()->subDays(35),
+            // Factory mengisi tgl_akses_hosting acak (1 tahun terakhir); set eksplisit supaya tidak ikut menjadi "akses terbaru"
             'tgl_akses_lokal' => now()->subDays(35),
+            'tgl_akses_hosting' => now()->subDays(35),
         ]);
 
         $response = $this->actingAs($this->user)
@@ -197,19 +200,24 @@ class LaporanDesaAktifTest extends TestCase
     {
         $suffix = uniqid();
 
+        // Tanggal patokan diambil dari MySQL (DATE(now()) di sisi DB), bukan dari PHP,
+        // karena zona waktu PHP dan MySQL bisa berbeda satu hari di sekitar tengah malam.
+        $hariIniDb = Carbon::parse(DB::selectOne('SELECT DATE(now()) AS tgl')->tgl);
+
         $desaHari29 = Desa::factory()->create([
             'nama_desa' => 'DesaHari29_' . $suffix,
             'tgl_akses_lokal' => null,
-            'tgl_akses_hosting' => now()->subDays(29)->setTime(12, 0),
+            'tgl_akses_hosting' => $hariIniDb->copy()->subDays(29)->setTime(12, 0),
         ]);
 
         $desaHari30 = Desa::factory()->create([
             'nama_desa' => 'DesaHari30_' . $suffix,
             'tgl_akses_lokal' => null,
-            'tgl_akses_hosting' => now()->subDays(30)->setTime(12, 0),
+            'tgl_akses_hosting' => $hariIniDb->copy()->subDays(30)->setTime(12, 0),
         ]);
 
-        $names = $this->namaDesaAktif();
+        // Tanpa filter, endpoint menampilkan semua desa; batas 1 bulan ada di akses=6.
+        $names = $this->namaDesaAktif('akses=6');
 
         $this->assertContains($desaHari29->nama_desa, $names);
         $this->assertNotContains($desaHari30->nama_desa, $names);
@@ -291,5 +299,38 @@ class LaporanDesaAktifTest extends TestCase
         $desaData = collect($response->json('data'))->firstWhere('nama_desa', $desa->nama_desa);
         $this->assertNotNull($desaData);
         $this->assertEquals(1, $desaData['akses_count']);
+    }
+
+    public function test_laporan_desa_aktif_ajax_bisa_diakses_dengan_method_post()
+    {
+        Desa::factory()->create([
+            'nama_desa' => 'DesaPostAktif_'.uniqid(),
+            'updated_at' => now(),
+            'tgl_akses_lokal' => now()->subDays(3),
+        ]);
+
+        $response = $this->actingAs($this->user)
+            ->post('/laporan/desa-aktif', ['draw' => 1, 'start' => 0, 'length' => 10, 'akses' => '4'], [
+                'X-Requested-With' => 'XMLHttpRequest',
+                'Accept' => 'application/json',
+            ]);
+
+        $response->assertStatus(200);
+        $response->assertJsonStructure([
+            'draw',
+            'recordsTotal',
+            'recordsFiltered',
+            'data',
+        ]);
+    }
+
+    public function test_guest_tidak_bisa_mengakses_laporan_desa_aktif()
+    {
+        $response = $this->post('/laporan/desa-aktif', ['draw' => 1, 'start' => 0, 'length' => 10], [
+            'X-Requested-With' => 'XMLHttpRequest',
+            'Accept' => 'application/json',
+        ]);
+
+        $response->assertStatus(401);
     }
 }
