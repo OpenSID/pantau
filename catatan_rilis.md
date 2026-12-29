@@ -3,6 +3,7 @@ Di rilis v2612.0.0 berisi perbaikan yang diminta Komunitas Open Desa.
 #### Penambahan Fitur
 
 1. [#250](https://github.com/OpenSID/pantau/issues/250) Sesuaikan pendataan desa di pantau berdasarkan kode desa, jika desa ganti domain maka catat sebagai riwayat.
+2. [#782](https://github.com/OpenSID/pantau/issues/782) feat(wilayah): riwayat perubahan nama desa dan lampiran dasar hukum.
 
 #### Perbaikan Bug
 
